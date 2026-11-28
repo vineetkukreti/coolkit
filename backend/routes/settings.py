@@ -328,8 +328,10 @@ def api_upload_resume(file: UploadFile = File(...)):
 @router.get("/api/settings/resume-status")
 def api_resume_status():
     """Check if resume file exists."""
-    path = Path(us.get_profile().get("resume_path", ""))
-    exists = path.exists()
+    raw = (us.get_profile().get("resume_path") or "").strip()
+    path = Path(raw)
+    # Path("") resolves to the cwd, so an empty path must not count as uploaded.
+    exists = bool(raw) and path.is_file()
     return {
         "exists": exists,
         "filename": path.name if exists else None,
