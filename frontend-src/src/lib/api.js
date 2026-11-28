@@ -331,4 +331,26 @@ export const api = {
 
   // Funnel Analytics
   getPipelineFunnel: () => request('/pipeline/funnel'),
+
+  // Outreach sequences + guardrails (per-user)
+  getOutreachKpis: (days = 30) => request(`/outreach/kpis?days=${days}`),
+  getSequences: () => request('/sequences'),
+  updateSequence: (id, data) => request(`/sequences/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  previewSequenceStep: (subject, body, contact) => request('/sequences/preview', { method: 'POST', body: JSON.stringify({ subject, body, contact }) }),
+  improveSequenceStep: (subject, body, instruction = '') => request('/sequences/improve-step', { method: 'POST', body: JSON.stringify({ subject, body, instruction }) }),
+  getSequenceContacts: () => request('/sequences/contacts'),
+  enrollInSequence: (id, contacts) => request(`/sequences/${id}/enroll`, { method: 'POST', body: JSON.stringify({ contacts }) }),
+  getSequenceEnrollments: (sequenceId) => request(`/sequences/enrollments${sequenceId ? `?sequence_id=${sequenceId}` : ''}`),
+  stopSequenceEnrollment: (id) => request(`/sequences/enrollments/${id}/stop`, { method: 'POST' }),
+  runSequences: () => request('/sequences/run', { method: 'POST' }),
+  getSequenceQueue: (status = 'open') => request(`/sequences/queue?status=${status}`),
+  approveSequenceDraft: (id, subject, body) => request(`/sequences/queue/${id}/approve`, { method: 'POST', body: JSON.stringify({ subject, body }) }),
+  skipSequenceDraft: (id) => request(`/sequences/queue/${id}/skip`, { method: 'POST' }),
+  getOutreachGuardrails: () => request('/outreach/guardrails'),
+  saveOutreachGuardrails: (data) => request('/outreach/guardrails', { method: 'PUT', body: JSON.stringify(data) }),
+  addSuppression: (value, reason = 'manual') => request('/outreach/suppression', { method: 'POST', body: JSON.stringify({ value, reason }) }),
+  removeSuppression: (id) => request(`/outreach/suppression/${id}`, { method: 'DELETE' }),
+
+  // Insights overview
+  getInsightsOverview: () => request('/insights/overview'),
 }

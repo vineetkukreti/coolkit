@@ -87,18 +87,9 @@ export default function QualityDashboard() {
   const fs = filterStats || {}
 
   return (
-    <div className="space-y-6 p-8 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-fg-primary flex items-center gap-3">
-            <BarChart3 size={24} className="text-accent" />
-            Quality Dashboard
-          </h1>
-          <p className="text-sm text-fg-muted mt-1">
-            Application conversion analytics & smart scoring insights
-          </p>
-        </div>
+    <div className="space-y-6 px-8 py-6">
+      {/* Embedded in Insights: no page header of its own, only a toolbar. */}
+      <div className="flex items-center justify-end">
         <div className="flex gap-3">
           <button
             onClick={fetchAll}

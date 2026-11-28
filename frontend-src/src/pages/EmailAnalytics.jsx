@@ -486,18 +486,11 @@ export default function EmailAnalytics() {
   }
 
   return (
-    <div className="min-h-screen bg-bg-primary text-fg-primary font-sans">
-      <div className="max-w-screen-xl mx-auto px-6 py-8">
-        {/* Header */}
-        <div className="flex items-start justify-between mb-6">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-accent-bg"><BarChart3 size={20} className="text-accent" /></div>
-            <div>
-              <h1 className="text-2xl font-semibold text-fg-primary">Email Analytics</h1>
-              <p className="text-sm text-fg-secondary mt-0.5">Track email performance, replies, and follow-up conversions.</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
+    <div className="text-fg-primary font-sans">
+      {/* Embedded in Insights: the parent PageHeader owns the title, so this is only a toolbar. */}
+      <div className="px-8 py-6">
+        <div className="flex items-center justify-end mb-6">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={async () => {
                 setChecking(true);

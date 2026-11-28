@@ -202,6 +202,13 @@ def analyze_followups(conn: sqlite3.Connection) -> dict:
     else:
         fu_select = ", 0 AS followup_count, NULL AS last_followup_at"
 
+    # Sequence sends (services/sequences.py) schedule their own follow-ups; skip them here
+    # so the auto-follow-up worker never double-sends.
+    seq_filter = (
+        "\n          AND COALESCE(eo.outreach_type, '') != 'sequence'"
+        if _has_column(conn, "email_outreach", "outreach_type") else ""
+    )
+
     query = f"""
         SELECT
             eo.id          AS outreach_id,
@@ -216,7 +223,7 @@ def analyze_followups(conn: sqlite3.Connection) -> dict:
         FROM email_outreach eo
         LEFT JOIN pipeline_leads pl
             ON pl.outreach_id = eo.id
-        WHERE eo.status = 'sent'
+        WHERE eo.status = 'sent'{seq_filter}
         ORDER BY eo.sent_at ASC
     """
 

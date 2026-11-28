@@ -1,5 +1,5 @@
 import { Navigate } from 'react-router-dom'
-import { BarChart3, Target, Brain, LineChart, Search } from 'lucide-react'
+import { BarChart3, Target, Brain, LineChart, Search, LayoutDashboard } from 'lucide-react'
 import PageTabs, { useTabState } from '../components/PageTabs'
 import PageHeader from '../components/ui/PageHeader'
 import { EmptyState } from '../components/ui/States'
@@ -7,8 +7,10 @@ import { useJourney } from '../lib/journey'
 import EmailAnalytics from './EmailAnalytics'
 import QualityDashboard from './QualityDashboard'
 import SkillsIntelligence from './SkillsIntelligence'
+import Overview from '../components/insights/Overview'
 
 const TABS = [
+  { key: 'overview', label: 'Overview', icon: LayoutDashboard },
   { key: 'analytics', label: 'Email results', icon: BarChart3 },
   { key: 'quality', label: 'Job fit', icon: Target },
   { key: 'skills', label: 'Skills in demand', icon: Brain },
@@ -17,7 +19,7 @@ const TABS = [
 ]
 
 export default function InsightsPage() {
-  const [tab, setTab] = useTabState('analytics')
+  const [tab, setTab] = useTabState('overview')
   const journey = useJourney()
   // Nothing to analyse until the user has applied or sent outreach.
   const tooEarly = !journey.loading && !journey.steps.some((s) => (s.key === 'apply' || s.key === 'outreach') && s.done)
@@ -42,6 +44,7 @@ export default function InsightsPage() {
         {tab === 'analytics' && <EmailAnalytics />}
         {tab === 'quality' && <QualityDashboard />}
         </>)}
+        {tab === 'overview' && <Overview />}
         {tab === 'skills' && <SkillsIntelligence />}
         {tab === 'market' && <Navigate to="/market" replace />}
       </div>
