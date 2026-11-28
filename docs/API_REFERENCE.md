@@ -3268,6 +3268,30 @@ In prod mode, any non-`/api` GET/HEAD that would 404, and whose last path segmen
 
 ---
 
+## Apply Studio
+
+A workspace for preparing one application. It is stored per user in the `apply_studio` table, keyed by pipeline lead.
+
+| Method | Path | Body / notes |
+|---|---|---|
+| POST | `/api/studio/start` | `{job_id}` (posts.id) or `{url, title, company, location, jd_text}`. Finds or creates the pipeline lead. Returns `{lead_id, created}` |
+| GET | `/api/studio/{lead_id}` | Lead, step, JD, apply URL, saved state, kit checklist, posting age |
+| PUT | `/api/studio/{lead_id}` | Autosave `{step?, jd_text?, apply_url?, state?: {resume, cover, questions, kit}}` |
+| GET | `/api/studio/{lead_id}/match` | Score before and after tailoring, requirements marked met/partial/missing with evidence, hiring insight |
+| POST | `/api/studio/{lead_id}/resume` | Tailored LaTeX from `resume_builder.generate_resume` with the JD |
+| POST | `/api/studio/{lead_id}/cover-letter` | `{tone, refine?}`. Grounded draft. Sentences that can't be verified are removed and listed |
+| POST | `/api/studio/{lead_id}/questions` | `{text}`, one question per line, prefilled from the answer bank |
+| POST | `/api/studio/{lead_id}/answers` | `{items: [{question, answer}]}`. Saves the answers back to the answer bank |
+| POST | `/api/studio/profile-evidence` | `{text}`. Adds an achievement the user has confirmed to their profile |
+| POST | `/api/studio/{lead_id}/submit` | `{confirm: true, method: "mark_applied" or "easy_apply"}`. Anything other than a literal `true` does nothing and returns 400 `confirmation_required` |
+
+```bash
+curl -X POST localhost:8000/api/studio/start -H "Authorization: Bearer $T" \
+  -H 'Content-Type: application/json' -d '{"job_id": 12}'
+```
+
+---
+
 ## See Also
 
 - [Architecture](ARCHITECTURE.md) -- System design, threading, component interactions

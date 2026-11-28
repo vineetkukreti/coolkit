@@ -10,11 +10,12 @@ import {
   RefreshCw,
   Bookmark,
   Check,
+  FileText,
 } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { useToast } from "../components/Toast";
-import Button from "../components/ui/Button";
+import Button, { buttonClass } from "../components/ui/Button";
 import { EmptyState, ErrorState } from "../components/ui/States";
 import { SEARCHED_KEY } from "../lib/journey";
 
@@ -557,6 +558,15 @@ export default function JobSearch() {
                             Save to pipeline
                           </Button>
                         )}
+
+                        {/* Prepare the application in Apply Studio (creates the pipeline lead) */}
+                        <Link
+                          to={`/studio?${new URLSearchParams({ url: job.url || "", title: job.title || "", company: job.company || "", location: job.location || "" })}`}
+                          className={buttonClass({ variant: "ghost", size: "sm" })}
+                          aria-label={`Prepare application for ${job.title}`}
+                        >
+                          <FileText size={16} aria-hidden="true" /> Prepare application
+                        </Link>
 
                         {/* Open the posting and record it as applied */}
                         <Button

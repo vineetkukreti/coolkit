@@ -155,6 +155,10 @@ export default function LeadDetail() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <button onClick={() => navigate(`/studio/${lead.id}`)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-border bg-surface text-text-primary text-xs font-medium hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-[var(--focus-outline)] focus-visible:outline-offset-2">
+              <FileText size={13} aria-hidden="true" /> Open in Apply Studio
+            </button>
             {/* Stage selector */}
             <div className="relative">
               <button onClick={() => setStageMenuOpen(!stageMenuOpen)}

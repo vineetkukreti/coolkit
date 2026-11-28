@@ -25,6 +25,7 @@ import AgentHub from './pages/AgentHub'
 import SettingsPage from './pages/Settings'
 import Logs from './pages/Logs'
 import JobInbox from './pages/JobInbox'
+import ApplyStudio from './pages/ApplyStudio'
 import { api } from './lib/api'
 import { AlertTriangle, X } from 'lucide-react'
 
@@ -135,6 +136,8 @@ function AppShell() {
             <Route path="/inbox" element={<JobInbox />} />
             <Route path="/pipeline" element={<Pipeline />} />
             <Route path="/pipeline/:id" element={<LeadDetail />} />
+            <Route path="/studio" element={<ApplyStudio />} />
+            <Route path="/studio/:leadId" element={<ApplyStudio />} />
             <Route path="/insights" element={<InsightsPage />} />
             <Route path="/ai-tools" element={<AITools />} />
             <Route path="/resume-builder" element={<ResumeBuilder />} />
