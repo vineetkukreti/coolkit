@@ -7,7 +7,7 @@ export default function Card({ as: Tag = 'section', title, action, padded = true
   return (
     <Tag className={cardClass(className, padded)} {...rest}>
       {(title || action) && (
-        <div className="flex items-center justify-between gap-3 mb-4">
+        <div className={`flex items-center justify-between gap-3 mb-4 ${padded ? '' : 'px-5 pt-5'}`}>
           {title && <h3 className="text-[15px] leading-[22px] font-semibold text-text-primary">{title}</h3>}
           {action}
         </div>

@@ -3268,9 +3268,99 @@ In prod mode, any non-`/api` GET/HEAD that would 404, and whose last path segmen
 
 ---
 
+## Today, Discover, Documents (`routes/workspace.py`)
+
+All per-user (current user's DB). Errors: `{status:"error", message}`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/today/next-actions?group=all\|followups\|apply\|prep&limit=50` | Ranked `{actions[], counts}`. Kinds: reply, prep, followup (7d no reply, max 2), apply (smart_score >= 6.5, last 14d, not acted on), stale (applied, >7d). One action per lead. |
+| GET | `/api/today/summary` | `active_applications, response_rate, interviews_scheduled, followups_overdue, funnel[]` |
+| POST | `/api/discover/why-match` | `{job:{title,company,location,description?}}` → `{fit 0-100, bullets[3-5], matched_skills, gaps, company_signal}` (deterministic, vs the user's career profile) |
+| POST | `/api/discover/prepare` | `{job:{url,title,company,location}}` → saves a pending application + pipeline lead → `{lead_id, application_id, created}` |
+| GET | `/api/documents` | `{resumes[], others[]}`; generated Resume Builder versions are saved automatically by `/api/resume-builder/generate` |
+| POST | `/api/documents/upload` | multipart `file`, `kind` = cover_letter \| offer_letter \| other \| resume (10 MB, pdf/doc/docx/txt/md/tex/rtf/odt) |
+| POST | `/api/documents/resume-version` | `{role, latex}` save a version manually |
+| GET | `/api/documents/{id}/file` | download (LaTeX for generated versions) |
+| DELETE | `/api/documents/{id}` | |
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "localhost:8000/api/today/next-actions?group=followups"
+```
+
+## Apply Studio
+
+A workspace for preparing one application. It is stored per user in the `apply_studio` table, keyed by pipeline lead.
+
+| Method | Path | Body / notes |
+|---|---|---|
+| POST | `/api/studio/start` | `{job_id}` (posts.id) or `{url, title, company, location, jd_text}`. Finds or creates the pipeline lead. Returns `{lead_id, created}` |
+| GET | `/api/studio/{lead_id}` | Lead, step, JD, apply URL, saved state, kit checklist, posting age |
+| PUT | `/api/studio/{lead_id}` | Autosave `{step?, jd_text?, apply_url?, state?: {resume, cover, questions, kit}}` |
+| GET | `/api/studio/{lead_id}/match` | Score before and after tailoring, requirements marked met/partial/missing with evidence, hiring insight |
+| POST | `/api/studio/{lead_id}/resume` | Tailored LaTeX from `resume_builder.generate_resume` with the JD |
+| POST | `/api/studio/{lead_id}/cover-letter` | `{tone, refine?}`. Grounded draft. Sentences that can't be verified are removed and listed |
+| POST | `/api/studio/{lead_id}/questions` | `{text}`, one question per line, prefilled from the answer bank |
+| POST | `/api/studio/{lead_id}/answers` | `{items: [{question, answer}]}`. Saves the answers back to the answer bank |
+| POST | `/api/studio/profile-evidence` | `{text}`. Adds an achievement the user has confirmed to their profile |
+| POST | `/api/studio/{lead_id}/submit` | `{confirm: true, method: "mark_applied" or "easy_apply"}`. Anything other than a literal `true` does nothing and returns 400 `confirmation_required` |
+
+```bash
+curl -X POST localhost:8000/api/studio/start -H "Authorization: Bearer $T" \
+  -H 'Content-Type: application/json' -d '{"job_id": 12}'
+```
+
+---
+
 ## See Also
 
 - [Architecture](ARCHITECTURE.md) -- System design, threading, component interactions
 - [Database Schema](DATABASE_SCHEMA.md) -- All tables, relationships, key queries
 - [Services Reference](SERVICES_REFERENCE.md) -- Every service, function, and constant
 - [Setup Guide](SETUP_GUIDE.md) -- Installation, configuration, usage
+
+## Job-search CRM (per-user)
+
+All endpoints need `Authorization: Bearer <token>` and only touch the caller's DB. Every change writes an `activities` row.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/contacts?q=&segment=all\|recruiters\|hiring_managers\|referrals\|follow_up` | List + segment counts |
+| POST | `/api/contacts` | `{name, title, company, email, linkedin, relationship, notes, lead_id?}`; email unique (case-insensitive) |
+| POST | `/api/contacts/import` | From `email_outreach` + `pipeline_leads`, dedupe by email, idempotent |
+| GET/PATCH/DELETE | `/api/contacts/{id}` | Detail includes leads, tasks, activities |
+| POST | `/api/contacts/{id}/interactions` | `{kind, notes, at?}`; sets last_contacted |
+| POST/DELETE | `/api/contacts/{id}/leads/{lead_id}` | Link / unlink |
+| GET/POST | `/api/tasks` | `{title, due?, lead_id?, contact_id?}` |
+| PATCH/DELETE | `/api/tasks/{id}` | `{title?, due?, done?}` |
+| GET/POST | `/api/interviews` | `?start=&end=&lead_id=`; body `{lead_id, start_at, end_at?, round, type, location, interviewers, notes, prep_items[]}` |
+| GET/PATCH/DELETE | `/api/interviews/{id}` | |
+| POST | `/api/interviews/{id}/prep` | Runs `services.ai_tools.interview_prep`, stores kit, seeds checklist |
+| GET | `/api/interviews/export.ics?start=&end=&id=` | RFC 5545 calendar (floating local times) |
+| GET/PATCH | `/api/crm/leads/{lead_id}` | Record view: stage, details, contacts, tasks, interviews, activities |
+| POST | `/api/crm/leads/{lead_id}/stage` | `{stage: saved\|applied\|screening\|interview\|offer\|closed}` |
+| POST | `/api/crm/leads/{lead_id}/entries` | `{kind: note\|call, content}` |
+
+## Outreach sequences and guardrails (per-user)
+
+All rows live in the caller's private DB. Drafts go to the review queue unless the sequence has `auto_send: true`. Every sequence send is gated server-side by `check_guardrails` in `services/sequences.py`, which checks the suppression list, the user's `employer_domain`, weekends, the sending window in the user's timezone, and the daily cap.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/outreach/kpis?days=30` | sent, reply_rate, positive_replies, bounces |
+| GET / PUT | `/api/outreach/guardrails` | `{daily_cap, window_start, window_end, timezone, skip_weekends}`. GET also returns `suppression` |
+| POST / DELETE | `/api/outreach/suppression`, `/api/outreach/suppression/{id}` | `{value, reason: manual|bounce|unsubscribe}` |
+| GET | `/api/sequences` | Lists sequences (4 are seeded per user) with steps |
+| GET / PUT | `/api/sequences/{id}` | Edit `{name, auto_send, steps:[{step_type: email|wait|stop_if_replied, subject, body, wait_days}]}` |
+| POST | `/api/sequences/preview` | `{subject, body, contact}` returns the rendered text plus `missing` vars |
+| POST | `/api/sequences/improve-step` | Rewrites one step with the AI, keeping placeholders (502 if the AI is unavailable) |
+| GET | `/api/sequences/contacts` | Leads and past recipients you can enrol |
+| POST | `/api/sequences/{id}/enroll` | `{contacts:[{email,name,company,role,lead_id}]}` |
+| GET | `/api/sequences/enrollments`, POST `/api/sequences/enrollments/{id}/stop` | |
+| POST | `/api/sequences/run` | Scheduler tick: advances due enrollments |
+| GET | `/api/sequences/queue?status=open` | Review queue |
+| POST | `/api/sequences/queue/{id}/approve`, `/skip` | Approve (with optional edits) sends now, or defers if a retryable guardrail blocks it |
+
+## Insights
+
+| GET | `/api/insights/overview` | Funnel (Saved to Offer, with step conversion), reply rate by channel and by resume version, time to response, and pattern_analysis recommendations with sample size |

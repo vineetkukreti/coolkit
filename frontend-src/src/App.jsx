@@ -18,13 +18,17 @@ import OutreachPage from './pages/OutreachPage'
 import InsightsPage from './pages/InsightsPage'
 import Pipeline from './pages/Pipeline'
 import LeadDetail from './pages/LeadDetail'
+import Contacts from './pages/Contacts'
+import Interviews from './pages/Interviews'
 import AITools from './pages/AITools'
 import ResumeBuilder from './pages/ResumeBuilder'
+import Documents from './pages/Documents'
 import MarketIntel from './pages/MarketIntel'
 import AgentHub from './pages/AgentHub'
 import SettingsPage from './pages/Settings'
 import Logs from './pages/Logs'
 import JobInbox from './pages/JobInbox'
+import ApplyStudio from './pages/ApplyStudio'
 import { api } from './lib/api'
 import { AlertTriangle, X } from 'lucide-react'
 
@@ -135,9 +139,14 @@ function AppShell() {
             <Route path="/inbox" element={<JobInbox />} />
             <Route path="/pipeline" element={<Pipeline />} />
             <Route path="/pipeline/:id" element={<LeadDetail />} />
+            <Route path="/studio" element={<ApplyStudio />} />
+            <Route path="/studio/:leadId" element={<ApplyStudio />} />
+            <Route path="/contacts" element={<Contacts />} />
+            <Route path="/interviews" element={<Interviews />} />
             <Route path="/insights" element={<InsightsPage />} />
             <Route path="/ai-tools" element={<AITools />} />
             <Route path="/resume-builder" element={<ResumeBuilder />} />
+            <Route path="/documents" element={<Documents />} />
             <Route path="/market" element={<MarketIntel />} />
             <Route path="/agents" element={<AgentHub />} />
             <Route path="/skills" element={<Navigate to="/market?tab=all" replace />} />

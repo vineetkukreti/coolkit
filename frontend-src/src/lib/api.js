@@ -331,4 +331,128 @@ export const api = {
 
   // Funnel Analytics
   getPipelineFunnel: () => request('/pipeline/funnel'),
+
+  // Today / Discover / Documents (routes/workspace.py)
+  getNextActions: (group = 'all') => request(`/today/next-actions?group=${encodeURIComponent(group)}`),
+  getTodaySummary: () => request('/today/summary'),
+  whyMatch: (job) => request('/discover/why-match', { method: 'POST', body: JSON.stringify({ job }) }),
+  prepareApplication: (job) => request('/discover/prepare', { method: 'POST', body: JSON.stringify({ job }) }),
+  getDocuments: () => request('/documents'),
+  deleteDocument: (id) => request(`/documents/${id}`, { method: 'DELETE' }),
+  uploadDocument: async (file, kind = 'other') => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('kind', kind)
+    const token = tokenStore.get()
+    const res = await fetch(`${BASE}/documents/upload`, {
+      method: 'POST', body: form, headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.message || (typeof body.detail === 'string' && body.detail) || 'Upload failed')
+    return body
+  },
+  /** Fetch a document with the auth header and trigger a browser download. */
+  downloadDocument: async (id, name = 'document') => {
+    const token = tokenStore.get()
+    const res = await fetch(`${BASE}/documents/${id}/file`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Download failed')
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = name
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  },
+
+  // Apply Studio (per-lead application workspace)
+  studioStart: (data) => request('/studio/start', { method: 'POST', body: JSON.stringify(data) }), // {job_id} | {url, title, company, location, jd_text}
+  studioGet: (leadId) => request(`/studio/${leadId}`),
+  studioSave: (leadId, patch) => request(`/studio/${leadId}`, { method: 'PUT', body: JSON.stringify(patch) }),
+  studioMatch: (leadId) => request(`/studio/${leadId}/match`),
+  studioResume: (leadId) => request(`/studio/${leadId}/resume`, { method: 'POST' }),
+  studioCoverLetter: (leadId, data) => request(`/studio/${leadId}/cover-letter`, { method: 'POST', body: JSON.stringify(data) }),
+  studioQuestions: (leadId, text) => request(`/studio/${leadId}/questions`, { method: 'POST', body: JSON.stringify({ text }) }),
+  studioSaveAnswers: (leadId, items) => request(`/studio/${leadId}/answers`, { method: 'POST', body: JSON.stringify({ items }) }),
+  studioAddEvidence: (text) => request('/studio/profile-evidence', { method: 'POST', body: JSON.stringify({ text }) }),
+  // Only called from the explicit "Submit" click; confirm must be literally true.
+  studioSubmit: (leadId, method) => request(`/studio/${leadId}/submit`, { method: 'POST', body: JSON.stringify({ confirm: true, method }) }),
+
+  // CRM: contacts
+  getContacts: ({ q = '', segment = 'all' } = {}) => request(`/contacts?q=${encodeURIComponent(q)}&segment=${encodeURIComponent(segment)}`),
+  getContact: (id) => request(`/contacts/${id}`),
+  createContact: (data) => request('/contacts', { method: 'POST', body: JSON.stringify(data) }),
+  updateContact: (id, data) => request(`/contacts/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteContact: (id) => request(`/contacts/${id}`, { method: 'DELETE' }),
+  importContacts: () => request('/contacts/import', { method: 'POST' }),
+  logContactInteraction: (id, data) => request(`/contacts/${id}/interactions`, { method: 'POST', body: JSON.stringify(data) }),
+  linkContact: (contactId, leadId) => request(`/contacts/${contactId}/leads/${leadId}`, { method: 'POST' }),
+  unlinkContact: (contactId, leadId) => request(`/contacts/${contactId}/leads/${leadId}`, { method: 'DELETE' }),
+
+  // CRM: tasks
+  getTasks: ({ leadId, contactId, includeDone = true } = {}) => {
+    const p = new URLSearchParams({ include_done: String(includeDone) })
+    if (leadId != null) p.set('lead_id', leadId)
+    if (contactId != null) p.set('contact_id', contactId)
+    return request(`/tasks?${p}`)
+  },
+  createTask: (data) => request('/tasks', { method: 'POST', body: JSON.stringify(data) }),
+  updateTask: (id, data) => request(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteTask: (id) => request(`/tasks/${id}`, { method: 'DELETE' }),
+
+  // CRM: interviews
+  getInterviews: ({ start, end, leadId } = {}) => {
+    const p = new URLSearchParams()
+    if (start) p.set('start', start)
+    if (end) p.set('end', end)
+    if (leadId != null) p.set('lead_id', leadId)
+    return request(`/interviews?${p}`)
+  },
+  createInterview: (data) => request('/interviews', { method: 'POST', body: JSON.stringify(data) }),
+  updateInterview: (id, data) => request(`/interviews/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteInterview: (id) => request(`/interviews/${id}`, { method: 'DELETE' }),
+  generateInterviewPrep: (id) => request(`/interviews/${id}/prep`, { method: 'POST' }),
+  /** Fetches the .ics with the auth header and triggers a download. */
+  downloadInterviewsIcs: async ({ start, end, id } = {}) => {
+    const p = new URLSearchParams()
+    if (start) p.set('start', start)
+    if (end) p.set('end', end)
+    if (id) p.set('id', id)
+    const token = tokenStore.get()
+    const res = await fetch(`${BASE}/interviews/export.ics?${p}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    if (!res.ok) throw new Error('Calendar export failed')
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = id ? `interview-${id}.ics` : 'interviews.ics'
+    a.click()
+    URL.revokeObjectURL(url)
+  },
+
+  // CRM: application record
+  getLeadCrm: (leadId) => request(`/crm/leads/${leadId}`),
+  moveLeadStage: (leadId, stage) => request(`/crm/leads/${leadId}/stage`, { method: 'POST', body: JSON.stringify({ stage }) }),
+  updateLeadDetails: (leadId, data) => request(`/crm/leads/${leadId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  addLeadEntry: (leadId, kind, content) => request(`/crm/leads/${leadId}/entries`, { method: 'POST', body: JSON.stringify({ kind, content }) }),
+
+  // Outreach sequences + guardrails (per-user)
+  getOutreachKpis: (days = 30) => request(`/outreach/kpis?days=${days}`),
+  getSequences: () => request('/sequences'),
+  updateSequence: (id, data) => request(`/sequences/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  previewSequenceStep: (subject, body, contact) => request('/sequences/preview', { method: 'POST', body: JSON.stringify({ subject, body, contact }) }),
+  improveSequenceStep: (subject, body, instruction = '') => request('/sequences/improve-step', { method: 'POST', body: JSON.stringify({ subject, body, instruction }) }),
+  getSequenceContacts: () => request('/sequences/contacts'),
+  enrollInSequence: (id, contacts) => request(`/sequences/${id}/enroll`, { method: 'POST', body: JSON.stringify({ contacts }) }),
+  getSequenceEnrollments: (sequenceId) => request(`/sequences/enrollments${sequenceId ? `?sequence_id=${sequenceId}` : ''}`),
+  stopSequenceEnrollment: (id) => request(`/sequences/enrollments/${id}/stop`, { method: 'POST' }),
+  runSequences: () => request('/sequences/run', { method: 'POST' }),
+  getSequenceQueue: (status = 'open') => request(`/sequences/queue?status=${status}`),
+  approveSequenceDraft: (id, subject, body) => request(`/sequences/queue/${id}/approve`, { method: 'POST', body: JSON.stringify({ subject, body }) }),
+  skipSequenceDraft: (id) => request(`/sequences/queue/${id}/skip`, { method: 'POST' }),
+  getOutreachGuardrails: () => request('/outreach/guardrails'),
+  saveOutreachGuardrails: (data) => request('/outreach/guardrails', { method: 'PUT', body: JSON.stringify(data) }),
+  addSuppression: (value, reason = 'manual') => request('/outreach/suppression', { method: 'POST', body: JSON.stringify({ value, reason }) }),
+  removeSuppression: (id) => request(`/outreach/suppression/${id}`, { method: 'DELETE' }),
+
+  // Insights overview
+  getInsightsOverview: () => request('/insights/overview'),
 }

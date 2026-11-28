@@ -273,6 +273,11 @@ from routes.resume import router as resume_router
 from routes.market import router as market_router
 from routes.agents import router as agents_router
 from routes.me import router as me_router
+from routes.workspace import router as workspace_router
+from routes.studio import router as studio_router
+from routes.crm import router as crm_router
+from routes.sequences import router as sequences_router
+from routes.insights import router as insights_router
 
 app.include_router(auth_router)
 app.include_router(jobs_router)
@@ -292,6 +297,11 @@ app.include_router(resume_router)
 app.include_router(market_router)
 app.include_router(agents_router)
 app.include_router(me_router)
+app.include_router(workspace_router)
+app.include_router(studio_router)
+app.include_router(crm_router)
+app.include_router(sequences_router)
+app.include_router(insights_router)
 
 # ───────────────────────────────────────────────
 # Auto-start IMAP reply polling on startup

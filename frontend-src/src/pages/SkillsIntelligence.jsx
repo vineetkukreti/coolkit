@@ -609,12 +609,9 @@ export default function SkillsIntelligence() {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="px-6 md:px-10 pt-6 md:pt-8 pb-0">
-        <h1 className="text-2xl font-semibold text-fg-primary">Skills Intelligence</h1>
-        <p className="text-sm text-fg-muted mt-1">Understand what the market demands and how you match up</p>
-
-        {/* Stat Cards */}
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mt-5">
+      <div className="px-8 pt-6 pb-0">
+        {/* Embedded (Insights, Market): no page header of its own. */}
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
           <StatCard icon={Briefcase} label="Jobs Analyzed" value={stats?.jobs_analyzed ?? '--'} sub="from saved jobs" />
           <StatCard icon={Brain} label="Unique Skills" value={stats?.unique_skills ?? '--'} sub="across all listings" color="text-accent" />
           <StatCard icon={Target} label="Market Readiness" value={stats?.readiness ? `${stats.readiness}%` : '--'} sub="resume match" color="text-success" />

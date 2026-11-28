@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 
 const COLUMN_PAGE = 25;   // cards rendered per kanban column before "load more"
 const LIST_PAGE = 50;     // rows per page in list view
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   GitBranch, RefreshCw, SlidersHorizontal, LayoutGrid, List,
   Mail, CheckCircle, Clock, AlertCircle, XCircle, Award, Search, X, Users, AlertTriangle, MoreHorizontal,
@@ -32,8 +32,9 @@ function StageBadge({ stage }) {
   return <UIStageBadge stage={s.ledger} label={s.label} />;
 }
 
-// "Stale" = still in Applied with no update for STALE_DAYS. Heuristic from updated_at, not reply tracking.
-const STALE_DAYS = 5;
+// "Stale" = an open application (not offer/rejected) with no update for STALE_DAYS. Heuristic from updated_at.
+const STALE_DAYS = 7;
+const OPEN_STAGES = new Set(["applied", "replied", "interviewing"]);
 function daysSince(dateStr) {
   if (!dateStr) return null;
   const t = new Date(dateStr).getTime();
@@ -161,10 +162,16 @@ function KanbanCard({ lead, onClick, onStageChange }) {
   }, [menuOpen]);
 
   const age = daysSince(lead.updated_at || lead.created_at);
-  const stale = lead.stage === "applied" && age !== null && age >= STALE_DAYS;
+  const stale = OPEN_STAGES.has(lead.stage) && age !== null && age > STALE_DAYS;
+  const [dragging, setDragging] = useState(false);
 
   return (
-    <div className="group relative rounded-lg bg-surface border border-border p-3 flex flex-col gap-1.5 hover:border-text-tertiary transition-colors focus-within:border-text-tertiary">
+    <div
+      draggable
+      onDragStart={(e) => { e.dataTransfer.setData("text/x-lead-id", String(lead.id)); e.dataTransfer.effectAllowed = "move"; setDragging(true); }}
+      onDragEnd={() => setDragging(false)}
+      className={`group relative rounded-lg bg-surface border p-3 flex flex-col gap-1.5 hover:border-text-tertiary transition-colors focus-within:border-text-tertiary cursor-grab active:cursor-grabbing ${
+        "border-border"} ${dragging ? "opacity-60 shadow-md motion-safe:rotate-1" : ""}`}>
       <div className="flex items-center gap-2 min-w-0">
         <span className="text-xs text-text-secondary truncate flex-1">{lead.company || "—"}</span>
         {/* Move-to menu: keyboard-reachable alternative to drag (§6.7) */}
@@ -202,7 +209,7 @@ function KanbanCard({ lead, onClick, onStageChange }) {
         {stale ? (
           <span className="inline-flex items-center gap-1 text-text-secondary">
             <AlertTriangle size={12} aria-hidden="true" className="text-warning" />
-            No reply · {age}d
+            {lead.stage === "applied" ? "No reply" : "No update"} · {age}d
           </span>
         ) : (
           <span className="truncate">{lead.recipient_name || lead.recipient_email || timeAgo(lead.updated_at || lead.created_at)}</span>
@@ -211,6 +218,10 @@ function KanbanCard({ lead, onClick, onStageChange }) {
       <div className="relative z-10 flex items-center gap-1">
         <CompanyScanBtn company={lead.company} />
         <ConnectionsBtn company={lead.company} />
+        <Link to={`/studio/${lead.id}`} aria-label={`Open ${lead.role || "lead"} in Apply Studio`}
+          className={`ml-auto text-xs font-medium text-text-secondary hover:text-text-primary underline underline-offset-2 rounded-sm ${FOCUS_RING}`}>
+          Apply Studio
+        </Link>
       </div>
     </div>
   );
@@ -224,6 +235,19 @@ function KanbanColumn({ stage, leads, onCardClick, onStageChange }) {
   useEffect(() => { setShown(COLUMN_PAGE); }, [colLeads.length]);
   const visible = colLeads.slice(0, shown);
   const remaining = colLeads.length - visible.length;
+  const [over, setOver] = useState(false);
+  const onDragOver = (e) => {
+    if (!e.dataTransfer.types.includes("text/x-lead-id")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (!over) setOver(true);
+  };
+  const onDrop = (e) => {
+    e.preventDefault();
+    setOver(false);
+    const id = Number(e.dataTransfer.getData("text/x-lead-id"));
+    if (id) onStageChange(id, stage.key);
+  };
 
   const onScroll = (e) => {
     const el = e.currentTarget;
@@ -233,7 +257,9 @@ function KanbanColumn({ stage, leads, onCardClick, onStageChange }) {
   };
 
   return (
-    <section aria-label={`${stage.label}, ${colLeads.length} leads`} className="flex-1 min-w-[220px] flex flex-col overflow-hidden">
+    <section aria-label={`${stage.label}, ${colLeads.length} leads`}
+      onDragOver={onDragOver} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); }} onDrop={onDrop}
+      className={`flex-1 min-w-[220px] flex flex-col overflow-hidden rounded-lg transition-colors ${over ? "bg-accent-subtle shadow-[inset_0_0_0_2px_var(--accent)]" : ""}`}>
       <div className="flex items-center gap-2 h-7 px-1 mb-2">
         <StageDot stage={s.ledger} />
         <h3 className="text-sm font-semibold text-text-primary">{stage.label}</h3>
@@ -339,21 +365,21 @@ export default function Pipeline() {
     }
   }
 
+  // Optimistic move (drag or menu) with rollback if the server rejects it.
   async function handleStageChange(leadId, newStage) {
+    const before = leads.find((l) => l.id === leadId);
+    if (!before || before.stage === newStage) return;
+    const oldStage = before.stage;
+    const bump = (from, to) => setStats((p) => ({ ...p, [from]: Math.max(0, (p[from] || 1) - 1), [to]: (p[to] || 0) + 1 }));
+    setLeads((prev) => prev.map((l) => l.id === leadId ? { ...l, stage: newStage, updated_at: new Date().toISOString() } : l));
+    bump(oldStage, newStage);
     try {
       await api.updatePipelineStage({ lead_id: leadId, stage: newStage });
-      // Update local state using functional form to avoid stale closure
-      setLeads((prev) => {
-        const lead = prev.find((l) => l.id === leadId);
-        const oldStage = lead?.stage;
-        if (oldStage && oldStage !== newStage) {
-          setStats((p) => ({ ...p, [oldStage]: (p[oldStage] || 1) - 1, [newStage]: (p[newStage] || 0) + 1 }));
-        }
-        return prev.map((l) => l.id === leadId ? { ...l, stage: newStage, updated_at: new Date().toISOString() } : l);
-      });
-      toast({ type: "success", title: `Moved to ${newStage}` });
+      toast({ type: "success", title: `Moved to ${STAGES.find((s) => s.key === newStage)?.label || newStage}` });
     } catch (err) {
-      toast({ type: "error", title: "Update failed", description: err.message });
+      setLeads((prev) => prev.map((l) => l.id === leadId ? before : l));
+      bump(newStage, oldStage);
+      toast({ type: "error", title: "Couldn't move application", description: err.message });
     }
   }
 

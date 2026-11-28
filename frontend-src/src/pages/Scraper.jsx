@@ -388,21 +388,15 @@ export default function Scraper() {
   const activeSources = Object.keys(sourcesState)
 
   return (
-    <div className="min-h-screen bg-bg-primary p-6 md:p-8">
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold text-fg-primary">LinkedIn Scraper</h1>
-        <p className="text-sm text-fg-muted mt-1">
-          Connect to LinkedIn, configure scraping parameters, and extract hiring posts automatically.
-        </p>
-      </div>
+    <div className="px-8 py-6">
+      {/* Embedded in Discover: the parent PageHeader owns the title. */}
 
       {/* Step Indicator */}
-      <div className="flex justify-center">
+      <div className="flex">
         <StepIndicator steps={steps} currentStep={currentStep} />
       </div>
 
-      <div className="max-w-4xl mx-auto space-y-6">
+      <div className="max-w-4xl space-y-6">
 
         {/* ────────────────────────────────────────── */}
         {/* STEP 1: Connect to LinkedIn               */}

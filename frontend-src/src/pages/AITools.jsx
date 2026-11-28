@@ -4,7 +4,9 @@ import {
   Loader2, Copy, Check, ChevronDown, ChevronRight,
   Mail, Banknote, UserRound, Mic, Target, BookMarked,
 } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
+import PageHeader from '../components/ui/PageHeader'
 import { useToast } from '../components/Toast'
 import { CoverLetterTab, SalaryTab, LinkedInTab, MockInterviewTab, GoalsTab, AnswerBankTab } from '../components/CopilotTabs'
 
@@ -688,8 +690,75 @@ function InterviewPrepTab() {
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
 
+// Tool list grouped by job-search phase (left rail), one tool open at a time.
+const TOOL_GROUPS = [
+  { label: 'Evaluate', keys: ['evaluate', 'deep-dive', 'salary'] },
+  { label: 'Apply', keys: ['tailor-cv', 'cover-letter', 'answer-bank'] },
+  { label: 'Reach out', keys: ['outreach', 'linkedin'] },
+  { label: 'Interview', keys: ['interview-prep', 'mock-interview'] },
+  { label: 'Plan', keys: ['goals'] },
+]
+const TOOL_HINT = {
+  evaluate: 'Score a job against your profile',
+  'deep-dive': 'Research a company before applying',
+  salary: 'Estimate a fair salary range',
+  'tailor-cv': 'Match your resume to a job',
+  'cover-letter': 'Draft a cover letter',
+  'answer-bank': 'Reuse answers to common questions',
+  outreach: 'Draft a cold email or follow-up',
+  linkedin: 'Improve your headline and About',
+  'interview-prep': 'Likely questions and talking points',
+  'mock-interview': 'Practise and get graded',
+  goals: 'Weekly targets and streak',
+}
+
+function ToolRail({ active, onSelect }) {
+  const byKey = Object.fromEntries(TABS.map((t) => [t.key, t]))
+  const order = TOOL_GROUPS.flatMap((g) => g.keys)
+  const onKeyDown = (e) => {
+    const dir = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+    if (!dir) return
+    e.preventDefault()
+    const next = order[(order.indexOf(active) + dir + order.length) % order.length]
+    onSelect(next)
+    document.getElementById(`tool-${next}`)?.focus()
+  }
+  return (
+    <nav aria-label="Copilot tools" className="w-60 shrink-0 border-r border-border-subtle pr-3" onKeyDown={onKeyDown}>
+      {TOOL_GROUPS.map((g) => (
+        <div key={g.label} className="mb-4">
+          <p className="px-2.5 mb-1 text-[11px] leading-4 font-semibold uppercase tracking-[0.06em] text-text-tertiary">{g.label}</p>
+          <ul className="flex flex-col gap-0.5">
+            {g.keys.map((k) => {
+              const t = byKey[k]
+              const on = active === k
+              return (
+                <li key={k}>
+                  <button id={`tool-${k}`} type="button" aria-current={on ? 'page' : undefined} onClick={() => onSelect(k)}
+                    className={`w-full flex items-start gap-2.5 px-2.5 py-2 rounded-md text-left transition-colors
+                      focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--focus-outline)] focus-visible:outline-offset-2 ${
+                      on ? 'bg-accent-subtle shadow-[inset_2px_0_0_var(--accent)]' : 'hover:bg-surface-2'}`}>
+                    <t.icon size={16} aria-hidden="true" className={`mt-0.5 shrink-0 ${on ? 'text-accent' : 'text-text-secondary'}`} />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-text-primary">{t.label}</span>
+                      <span className="block text-xs text-text-secondary">{TOOL_HINT[k]}</span>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  )
+}
+
 export default function AITools() {
-  const [activeTab, setActiveTab] = useState('evaluate')
+  const [params, setParams] = useSearchParams()
+  const activeTab = TABS.some((t) => t.key === params.get('tab')) ? params.get('tab') : 'evaluate'
+  const setActiveTab = (key) => setParams({ tab: key }, { replace: true })
+  const current = TABS.find((t) => t.key === activeTab)
 
   const renderTab = () => {
     switch (activeTab) {
@@ -709,36 +778,16 @@ export default function AITools() {
   }
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-fg-primary flex items-center gap-2">
-          <Sparkles size={22} className="text-accent" />
-          AI Tools
-        </h1>
-        <p className="text-sm text-fg-muted mt-1">AI-powered tools to supercharge your job search</p>
+    <div className="flex flex-col min-h-full">
+      <PageHeader title="Copilot" purpose="AI tools for every step of your search. Nothing is sent without your review." />
+      <div className="flex gap-6 px-8 py-6 items-start">
+        <ToolRail active={activeTab} onSelect={setActiveTab} />
+        <section aria-labelledby="tool-title" className="flex-1 min-w-0 max-w-4xl">
+          <h2 id="tool-title" className="text-lg leading-[26px] font-semibold text-text-primary">{current.label}</h2>
+          <p className="text-sm text-text-secondary mb-5">{TOOL_HINT[activeTab]}</p>
+          {renderTab()}
+        </section>
       </div>
-
-      {/* Tabs */}
-      <div className="flex items-center gap-1 mb-6 border-b border-border overflow-x-auto">
-        {TABS.map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
-            className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              activeTab === tab.key
-                ? 'border-accent text-accent'
-                : 'border-transparent text-fg-muted hover:text-fg-primary'
-            }`}
-          >
-            <tab.icon size={14} />
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Tab content */}
-      {renderTab()}
     </div>
   )
 }

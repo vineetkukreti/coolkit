@@ -70,4 +70,15 @@ def api_generate(req: dict):
     if "error" in res:
         http = 404 if res.get("code") == "no_snapshot" else 400 if "too long" in res["error"] else 502
         return _bad(res["error"], http, code=res.get("code"))
+    # Keep every generated version in the user's Documents (role + date).
+    try:
+        from db import init_db
+        from services.documents import save_generated_resume
+        conn = init_db()
+        try:
+            res["document_id"] = save_generated_resume(conn, res.get("role") or "", res.get("latex") or "")
+        finally:
+            conn.close()
+    except Exception as e:  # never fail generation because saving the copy failed
+        print(f"[resume-builder] could not save version: {e}")
     return {"status": "ok", **res}
