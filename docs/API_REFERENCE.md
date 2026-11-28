@@ -3340,3 +3340,27 @@ All endpoints need `Authorization: Bearer <token>` and only touch the caller's D
 | GET/PATCH | `/api/crm/leads/{lead_id}` | Record view: stage, details, contacts, tasks, interviews, activities |
 | POST | `/api/crm/leads/{lead_id}/stage` | `{stage: saved\|applied\|screening\|interview\|offer\|closed}` |
 | POST | `/api/crm/leads/{lead_id}/entries` | `{kind: note\|call, content}` |
+
+## Outreach sequences and guardrails (per-user)
+
+All rows live in the caller's private DB. Drafts go to the review queue unless the sequence has `auto_send: true`. Every sequence send is gated server-side by `check_guardrails` in `services/sequences.py`, which checks the suppression list, the user's `employer_domain`, weekends, the sending window in the user's timezone, and the daily cap.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/outreach/kpis?days=30` | sent, reply_rate, positive_replies, bounces |
+| GET / PUT | `/api/outreach/guardrails` | `{daily_cap, window_start, window_end, timezone, skip_weekends}`. GET also returns `suppression` |
+| POST / DELETE | `/api/outreach/suppression`, `/api/outreach/suppression/{id}` | `{value, reason: manual|bounce|unsubscribe}` |
+| GET | `/api/sequences` | Lists sequences (4 are seeded per user) with steps |
+| GET / PUT | `/api/sequences/{id}` | Edit `{name, auto_send, steps:[{step_type: email|wait|stop_if_replied, subject, body, wait_days}]}` |
+| POST | `/api/sequences/preview` | `{subject, body, contact}` returns the rendered text plus `missing` vars |
+| POST | `/api/sequences/improve-step` | Rewrites one step with the AI, keeping placeholders (502 if the AI is unavailable) |
+| GET | `/api/sequences/contacts` | Leads and past recipients you can enrol |
+| POST | `/api/sequences/{id}/enroll` | `{contacts:[{email,name,company,role,lead_id}]}` |
+| GET | `/api/sequences/enrollments`, POST `/api/sequences/enrollments/{id}/stop` | |
+| POST | `/api/sequences/run` | Scheduler tick: advances due enrollments |
+| GET | `/api/sequences/queue?status=open` | Review queue |
+| POST | `/api/sequences/queue/{id}/approve`, `/skip` | Approve (with optional edits) sends now, or defers if a retryable guardrail blocks it |
+
+## Insights
+
+| GET | `/api/insights/overview` | Funnel (Saved to Offer, with step conversion), reply rate by channel and by resume version, time to response, and pattern_analysis recommendations with sample size |
