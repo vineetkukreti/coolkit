@@ -326,7 +326,7 @@ export default function JobSearch() {
           <button
             type="submit"
             disabled={loading}
-            className="px-5 py-2.5 bg-accent hover:bg-accent/90 text-white font-semibold rounded-lg text-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
+            className="px-5 py-2.5 bg-accent hover:bg-accent-hover text-on-accent font-semibold rounded-lg text-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
           >
             {loading ? (
               <>
@@ -490,7 +490,7 @@ export default function JobSearch() {
                         <button
                           onClick={() => handleApply(job)}
                           disabled={isRowBusy}
-                          className="px-3 py-1.5 bg-accent hover:bg-accent/90 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           {rowState === "apply" ? (
                             <Spinner size={12} />

@@ -3,11 +3,7 @@
 import sqlite3
 from datetime import datetime
 
-try:
-    from config import RESUME_SKILLS, TARGET_ROLES
-except ImportError:
-    RESUME_SKILLS = {}
-    TARGET_ROLES = []
+from user_settings import career_completeness
 
 try:
     from services.ats_scorer import compute_ats_score
@@ -50,12 +46,25 @@ def gate_check(post_id: int = None, jd_text: str = None, smart_score: float = No
             company = row.get("company", "") or ""
             location = row.get("location", "") or ""
 
+    # No career profile → don't pretend to grade the job.
+    completeness = career_completeness()
+    if not completeness["profile_complete"]:
+        return {
+            "tier": "needs_setup", "label": "Needs setup",
+            "action": "Complete your career profile", "color": "warning",
+            "smart_score": None, "ats_score": None,
+            "recommendation": "Set up your career profile so jobs can be scored for you.",
+            "warnings": [], "should_apply": False, "ats_details": None,
+            "profile_complete": False, "missing": completeness["missing"],
+            "role": role, "company": company, "location": location,
+        }
+
     # Compute ATS score if we have content
     ats_result = None
     ats_score = 0
     if content and compute_ats_score:
         ats_result = compute_ats_score(content)
-        ats_score = ats_result.get("ats_score", 0)
+        ats_score = ats_result.get("ats_score") or 0
 
     smart = smart_score or 0
 
@@ -106,11 +115,16 @@ def gate_check(post_id: int = None, jd_text: str = None, smart_score: float = No
         "role": role,
         "company": company,
         "location": location,
+        "profile_complete": True,
     }
 
 
 def batch_gate_check(conn: sqlite3.Connection, limit: int = 50) -> dict:
     """Run quality gate on top unapplied jobs."""
+    completeness = career_completeness()
+    if not completeness["profile_complete"]:
+        return {"total": 0, "tier_breakdown": {}, "jobs": [],
+                "profile_complete": False, "missing": completeness["missing"]}
     rows = conn.execute(
         """SELECT p.id, p.content, p.smart_score, p.is_live, j.role, j.company, j.location
            FROM posts p
@@ -142,4 +156,5 @@ def batch_gate_check(conn: sqlite3.Connection, limit: int = 50) -> dict:
         "total": len(results),
         "tier_breakdown": tier_counts,
         "jobs": results,
+        "profile_complete": True,
     }

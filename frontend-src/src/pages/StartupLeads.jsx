@@ -664,7 +664,7 @@ export default function StartupLeads() {
         <div>
           <h1 className="text-2xl font-bold text-fg-primary">Startup Leads</h1>
           <p className="text-sm text-fg-muted mt-1">
-            Healthcare & biotech startups for cold outreach
+            Companies you can reach out to directly
             {missingEmails > 0 && (
               <span className="ml-2 text-warning">({missingEmails} missing emails)</span>
             )}

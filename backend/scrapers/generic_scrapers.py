@@ -121,7 +121,8 @@ def scrape_generic_api(source_key: str, page, conn, max_posts: int = 50, on_even
     emit = _make_emit(on_event)
     label = config["label"]
     fields = config["fields"]
-    search_terms = config.get("search_terms", ["AI Engineer"])
+    from services.search_queries import role_search_terms
+    search_terms = role_search_terms(legacy_default=config.get("search_terms", ["AI Engineer"]))
 
     emit({"type": "info", "message": f"Starting {label} API scraper..."})
 

@@ -8,6 +8,8 @@ import {
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useToast } from '../components/Toast'
+import Card from '../components/ui/Card'
+import { EmptyState } from '../components/ui/States'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -61,21 +63,21 @@ function getDayOfWeek(dateStr) {
 
 // ─── Shared UI components ─────────────────────────────────────────────────────
 
-function StatCard({ label, icon: Icon, value, sub }) {
+// One KPI cell inside the Today KPI strip (single card, divided cells; no nested cards).
+function StatCard({ label, icon: Icon, value, sub, loading }) {
   return (
-    <div className="bg-bg-secondary border border-border rounded-2xl p-5 flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <span className="text-sm text-fg-muted font-medium">{label}</span>
-        <div className="w-8 h-8 rounded-lg bg-accent-bg flex items-center justify-center">
-          <Icon size={15} className="text-accent" />
-        </div>
-      </div>
-      <div className="text-4xl font-bold font-mono text-fg-primary">{value}</div>
-      {sub && <div className="text-xs text-fg-muted font-medium">{sub}</div>}
+    <div className="px-5 py-4 flex flex-col gap-1 min-w-0" aria-busy={loading || undefined}>
+      <dt className="flex items-center gap-1.5 text-xs font-medium text-text-secondary">
+        <Icon size={14} aria-hidden="true" />
+        {label}
+      </dt>
+      <dd className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em] text-text-primary tabular-nums">
+        {loading ? <span className="block h-[34px] w-16 rounded-sm bg-surface-2 motion-safe:animate-pulse" aria-label="Loading" /> : value}
+      </dd>
+      {sub && <dd className="text-xs text-text-tertiary tabular-nums">{sub}</dd>}
     </div>
   )
 }
-
 
 // ─── Daily Cycle Card ─────────────────────────────────────────────────────────
 
@@ -165,7 +167,7 @@ function DailyCycleCard() {
             </label>
           </div>
           <button onClick={handleStart} disabled={starting}
-            className="w-full flex items-center justify-center gap-2 bg-accent hover:bg-accent/90 text-white text-sm font-medium py-2.5 rounded-xl transition-colors disabled:opacity-50">
+            className="w-full flex items-center justify-center gap-2 bg-accent hover:bg-accent-hover text-on-accent text-sm font-medium py-2.5 rounded-xl transition-colors disabled:opacity-50">
             {starting ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
             Run Daily Cycle
           </button>
@@ -297,48 +299,44 @@ function OverviewTab({
     <div className="space-y-6">
       {/* Stat Cards */}
       {!hasAnyStats && !loading ? (
-        <div className="bg-bg-secondary border border-border rounded-2xl p-8 flex flex-col items-center gap-3 text-center">
-          <div className="w-12 h-12 rounded-xl bg-accent-bg flex items-center justify-center mb-1">
-            <Zap size={22} className="text-accent" />
-          </div>
-          <p className="text-fg-primary font-semibold text-base">No activity yet</p>
-          <p className="text-sm text-fg-muted max-w-xs">
-            Start by searching for jobs. Your stats will appear here once you get going.
-          </p>
-          <button
-            onClick={() => navigate('/find?tab=search')}
-            className="mt-2 flex items-center gap-2 bg-accent hover:bg-accent/90 text-white text-sm font-medium px-4 py-2.5 rounded-xl transition-colors"
-          >
-            <Search size={14} />
-            Search Jobs
-          </button>
-        </div>
+        <Card padded={false}>
+          <EmptyState
+            icon={Zap}
+            title="No activity yet"
+            description="Start by searching for jobs. Your stats will appear here once you get going."
+            action={{ label: 'Search jobs', icon: Search, onClick: () => navigate('/find?tab=search'), primary: true }}
+          />
+        </Card>
       ) : (
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+        <Card as="dl" padded={false} aria-label="Key numbers" className="grid grid-cols-2 xl:grid-cols-4 divide-x divide-border-subtle">
           <StatCard
             label="Applications Sent"
             icon={Send}
-            value={loading ? '—' : (appliedCount ?? 0)}
+            loading={loading}
+            value={appliedCount ?? 0}
             sub={loading ? null : skippedCount != null ? `${skippedCount} skipped` : null}
           />
           <StatCard
             label="Emails Sent"
             icon={Mail}
-            value={loading ? '—' : (emailCount ?? 0)}
+            loading={loading}
+            value={emailCount ?? 0}
             sub={emailStats ? `${emailStats.replied || 0} replied · ${emailStats.failed || 0} failed` : null}
           />
           <StatCard
             label="Posts Scraped"
             icon={Database}
-            value={loading ? '—' : (postsScraped ?? 0)}
+            loading={loading}
+            value={postsScraped ?? 0}
           />
           <StatCard
             label="Match Rate"
             icon={Target}
-            value={loading ? '—' : matchRate}
+            loading={loading}
+            value={matchRate}
             sub={loading || total === 0 ? null : `${total} total evaluated`}
           />
-        </div>
+        </Card>
       )}
 
       {/* Email Health */}
@@ -1094,7 +1092,7 @@ export default function Dashboard() {
         </div>
         <button
           onClick={() => navigate('/find?tab=search')}
-          className="flex items-center gap-2 bg-accent hover:bg-accent/90 text-white text-sm font-medium px-4 py-2.5 rounded-xl transition-colors shrink-0"
+          className="flex items-center gap-2 bg-accent hover:bg-accent-hover text-on-accent text-sm font-medium px-4 py-2.5 rounded-xl transition-colors shrink-0"
         >
           <Search size={15} />
           Quick Search

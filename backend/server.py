@@ -261,6 +261,9 @@ from routes.skills_intel import router as skills_intel_router
 from routes.orchestrator import router as orchestrator_router
 from routes.copilot import router as copilot_router
 from routes.auth import router as auth_router
+from routes.resume import router as resume_router
+from routes.market import router as market_router
+from routes.agents import router as agents_router
 
 app.include_router(auth_router)
 app.include_router(jobs_router)
@@ -276,6 +279,9 @@ app.include_router(auto_apply_router)
 app.include_router(skills_intel_router)
 app.include_router(orchestrator_router)
 app.include_router(copilot_router)
+app.include_router(resume_router)
+app.include_router(market_router)
+app.include_router(agents_router)
 
 # ───────────────────────────────────────────────
 # Auto-start IMAP reply polling on startup

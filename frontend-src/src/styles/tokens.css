@@ -1,0 +1,232 @@
+/*
+ * Ledger design tokens: the single source of truth for colour, type, spacing,
+ * radius, shadow and component metrics. Documented in docs/DESIGN_SYSTEM.md.
+ *
+ * Theme resolution:
+ *   :root / [data-theme="light"]                 -> light (default)
+ *   [data-theme="dark"]                          -> dark
+ *   no data-theme + prefers-color-scheme: dark   -> dark
+ *
+ * The dark block is duplicated for the media query on purpose (plain CSS
+ * cannot share a declaration block between a selector and a media query).
+ * Keep the two dark blocks identical.
+ *
+ * Contrast notes (WCAG 2.x AA, see DESIGN_SYSTEM.md "Contrast matrix"):
+ *   - text-tertiary is allowed ONLY on bg / surface (fails on surface-2 and
+ *     accent-subtle in both themes).
+ *   - Semantic foregrounds are allowed on bg, surface and their own *-bg tint.
+ *   - Focus: use the solid --focus-outline for the 3:1 indicator; the
+ *     translucent --focus-ring is a halo and never the only indicator.
+ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg: #F7F7F5;
+  --surface: #FFFFFF;
+  --surface-2: #F1F1EE;
+  --border: #E4E4DF;
+  --border-subtle: #EDEDE9;
+
+  /* Text */
+  --text-primary: #18181B;
+  --text-secondary: #52525B;
+  --text-tertiary: #71717A;
+
+  /* Accent (restricted use: see DESIGN_SYSTEM.md) */
+  --accent: #0F766E;
+  --accent-hover: #0B5F58;
+  --accent-subtle: #E6F2F0;
+  --on-accent: #FFFFFF;
+  --focus-ring: rgb(15 118 110 / 0.40);   /* halo only */
+  --focus-outline: var(--accent);          /* solid 3:1 indicator */
+
+  /* Semantic */
+  --success: #15803D;
+  --success-bg: #EBF7EE; /* spec #E8F5EC gave 4.47:1 with 12px text; nudged to pass AA */
+  --warning: #B45309;
+  --warning-bg: #FDF3E4;
+  --danger: #B91C1C;
+  --danger-bg: #FCEBEB;
+  --info: #1D4ED8;
+  --info-bg: #EAF0FD;
+  --interview: #7C3AED;
+  --interview-bg: #F1EBFD; /* not in spec; added so the Interview stage badge has a tint */
+
+  /* Charts (always pair with direct labels; light 3/4 are < 3:1 on surface) */
+  --chart-1: #0F766E;
+  --chart-2: #64748B;
+  --chart-3: #94A3B8;
+  --chart-4: #CBD5E1;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 4px 12px rgba(16, 24, 40, 0.08), 0 1px 3px rgba(16, 24, 40, 0.06);
+  --shadow-lg: 0 16px 40px rgba(16, 24, 40, 0.14);
+
+  /* Card treatment differs per theme */
+  --card-border: var(--border-subtle);
+  --card-shadow: var(--shadow-sm);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0E1012;
+  --surface: #16191C;
+  --surface-2: #1D2125;
+  --border: #2A2F34;
+  --border-subtle: #22272B;
+
+  --text-primary: #ECEDEE;
+  --text-secondary: #A1A7AE;
+  --text-tertiary: #7D848C;
+
+  --accent: #2DB39E;
+  --accent-hover: #4CC7B3;
+  --accent-subtle: #12302C;
+  --on-accent: #06201C;
+  --focus-ring: rgb(45 179 158 / 0.50);
+  --focus-outline: var(--accent);
+
+  --success: #4ADE80;
+  --success-bg: #13291C;
+  --warning: #F5B547;
+  --warning-bg: #2E2312;
+  --danger: #F87171;
+  --danger-bg: #301617;
+  --info: #7AA2F7;
+  --info-bg: #16213A;
+  --interview: #A78BFA;
+  --interview-bg: #241A3A;
+
+  --chart-1: #2DB39E;
+  --chart-2: #8B95A1;
+  --chart-3: #5B6570;
+  --chart-4: #3A424A;
+
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5);
+
+  --card-border: var(--border);
+  --card-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+
+    --bg: #0E1012;
+    --surface: #16191C;
+    --surface-2: #1D2125;
+    --border: #2A2F34;
+    --border-subtle: #22272B;
+
+    --text-primary: #ECEDEE;
+    --text-secondary: #A1A7AE;
+    --text-tertiary: #7D848C;
+
+    --accent: #2DB39E;
+    --accent-hover: #4CC7B3;
+    --accent-subtle: #12302C;
+    --on-accent: #06201C;
+    --focus-ring: rgb(45 179 158 / 0.50);
+    --focus-outline: var(--accent);
+
+    --success: #4ADE80;
+    --success-bg: #13291C;
+    --warning: #F5B547;
+    --warning-bg: #2E2312;
+    --danger: #F87171;
+    --danger-bg: #301617;
+    --info: #7AA2F7;
+    --info-bg: #16213A;
+    --interview: #A78BFA;
+    --interview-bg: #241A3A;
+
+    --chart-1: #2DB39E;
+    --chart-2: #8B95A1;
+    --chart-3: #5B6570;
+    --chart-4: #3A424A;
+
+    --shadow-sm: none;
+    --shadow-md: none;
+    --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5);
+
+    --card-border: var(--border);
+    --card-shadow: none;
+  }
+}
+
+/* Theme-independent tokens */
+:root {
+  /* Pipeline stage dots */
+  --stage-saved: var(--text-tertiary);
+  --stage-applied: var(--info);
+  --stage-screening: var(--warning);
+  --stage-interview: var(--interview);
+  --stage-offer: var(--success);
+  --stage-closed: var(--text-tertiary);
+
+  /* Typography (Geist via @fontsource-variable, imported in main.jsx) */
+  --font-family-sans: 'Geist Variable', 'Geist', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-family-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'JetBrains Mono', 'SFMono-Regular', monospace;
+
+  /* size / line-height / weight / tracking */
+  --text-display: 28px;  --lh-display: 34px;  --fw-display: 600; --ls-display: -0.02em;
+  --text-h1: 24px;       --lh-h1: 32px;       --fw-h1: 600;      --ls-h1: -0.015em;
+  --text-h2: 18px;       --lh-h2: 26px;       --fw-h2: 600;
+  --text-h3: 15px;       --lh-h3: 22px;       --fw-h3: 600;
+  --text-body: 14px;     --lh-body: 20px;     --fw-body: 400;    --fw-body-strong: 500;
+  --text-meta: 13px;     --lh-meta: 18px;     --fw-meta: 400;
+  --text-caption: 12px;  --lh-caption: 16px;  --fw-caption: 500;
+  --text-overline: 11px; --lh-overline: 16px; --fw-overline: 600; --ls-overline: 0.06em;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --page-padding: var(--space-8);
+  --section-gap: var(--space-6);
+  --card-gap: var(--space-4);
+  --row-gap: var(--space-3);
+
+  /* Radius */
+  --radius-badge: 4px;
+  --radius-control: 6px;  /* button, input, sidebar item */
+  --radius-card: 8px;     /* card, kanban card, menu */
+  --radius-modal: 12px;   /* modal, drawer */
+  --radius-full: 9999px;  /* avatar */
+
+  /* Component metrics */
+  --btn-h: 32px;  --btn-h-sm: 28px;  --btn-h-lg: 40px;  --btn-px: 12px;  --btn-gap: 6px;
+  --input-h: 36px; --input-px: 12px;
+  --badge-h: 20px; --badge-px: 6px; --dot-size: 6px;
+  --icon-sm: 16px;
+  --card-pad: 20px;
+  --kanban-card-pad: 12px; --kanban-card-gap: 6px; --kanban-header-h: 28px;
+  --table-row-h: 44px; --table-row-h-compact: 36px; --table-cell-px: 16px;
+  --sidebar-w: 240px; --sidebar-item-h: 32px; --sidebar-item-px: 10px; --sidebar-item-gap: 10px;
+  --sidebar-group-mt: 20px;
+  --focus-width: 2px; --focus-offset: 2px; --focus-halo: 3px;
+  --disabled-opacity: 0.4;
+
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+  }
+}

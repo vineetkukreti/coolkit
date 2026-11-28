@@ -16,6 +16,7 @@ Usage:
 
 import re
 import logging
+import contextvars
 from typing import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -158,6 +159,16 @@ def _fetch_json(url: str) -> dict | list:
 
 # ── Normalize to DB schema ───────────────────────────────────────────
 
+def _domain_relevance(text: str) -> str:
+    """Legacy owner: portals.yml lists healthcare companies → always "High".
+    Others: scored against their own target industries."""
+    from user_settings import get_career_profile
+    if get_career_profile().get("_legacy"):
+        return "High"
+    from extractors.text import score_domain_relevance
+    return score_domain_relevance(text)
+
+
 def _normalize_job(job: dict) -> dict:
     """Convert a raw parsed job into a dict matching the posts table schema."""
     title = job["title"]
@@ -175,7 +186,7 @@ def _normalize_job(job: dict) -> dict:
         "email": "",
         "location": location,
         "experience": "",
-        "domain_relevance": "High",  # all healthcare companies
+        "domain_relevance": _domain_relevance(f"{title} {company_name}"),
         "is_hiring": True,
         "keyword_matched": "ats-scan",
         "source": "ats",
@@ -270,6 +281,13 @@ def scan_all(
 
     companies = config.get("tracked_companies", [])
     title_filter_cfg = config.get("title_filter", {})
+    # portals.yml's title_filter is the legacy owner's (AI/ML titles). Other
+    # users filter by their own career-profile target roles instead.
+    from user_settings import get_career_profile
+    from services.search_queries import role_title_keywords
+    if not get_career_profile().get("_legacy"):
+        title_filter_cfg = {"positive": sorted(role_title_keywords()) or ["__no_target_roles__"],
+                            "negative": []}
     title_filter = build_title_filter(title_filter_cfg)
 
     # 2. Filter to enabled companies with detectable APIs
@@ -312,6 +330,8 @@ def scan_all(
     with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(targets) or 1)) as executor:
         future_to_company = {
             executor.submit(
+                # copy_context: pool threads must see the caller's user id
+                contextvars.copy_context().run,
                 scan_company, company, title_filter, seen_urls, on_event
             ): company
             for company in targets

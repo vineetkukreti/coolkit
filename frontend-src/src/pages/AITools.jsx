@@ -2,7 +2,7 @@ import { useState, useCallback } from 'react'
 import {
   Sparkles, Send, Search, FileText, GraduationCap,
   Loader2, Copy, Check, ChevronDown, ChevronRight,
-  Mail, IndianRupee, UserRound, Mic, Target, BookMarked,
+  Mail, Banknote, UserRound, Mic, Target, BookMarked,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useToast } from '../components/Toast'
@@ -17,7 +17,7 @@ const TABS = [
   { key: 'tailor-cv', label: 'Tailor CV', icon: FileText },
   { key: 'interview-prep', label: 'Interview Prep', icon: GraduationCap },
   { key: 'cover-letter', label: 'Cover Letter', icon: Mail },
-  { key: 'salary', label: 'Salary', icon: IndianRupee },
+  { key: 'salary', label: 'Salary', icon: Banknote },
   { key: 'linkedin', label: 'LinkedIn', icon: UserRound },
   { key: 'mock-interview', label: 'Mock Interview', icon: Mic },
   { key: 'goals', label: 'Goals', icon: Target },
@@ -49,10 +49,10 @@ function CopyBtn({ text, label = 'Copy' }) {
 
 function ScoreBadge({ score }) {
   const num = typeof score === 'number' ? score : parseInt(score, 10)
-  let color = 'bg-danger text-white'
-  if (num >= 80) color = 'bg-success text-white'
+  let color = 'bg-danger-bg text-danger'
+  if (num >= 80) color = 'bg-success-bg text-success'
   else if (num >= 60) color = 'bg-warning text-fg-primary'
-  else if (num >= 40) color = 'bg-[#fb923c] text-white'
+  else if (num >= 40) color = 'bg-warning-bg text-warning'
   return (
     <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-bold ${color}`}>
       {num}/100

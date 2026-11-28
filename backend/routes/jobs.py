@@ -8,7 +8,7 @@ from bs4 import BeautifulSoup
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from config import RESUME_SKILLS
+from user_settings import get_resume_skills, get_career_profile, career_completeness
 from db import init_db, log_application, get_applied_urls, get_applications, get_application_stats, get_today_quota
 
 router = APIRouter()
@@ -26,8 +26,8 @@ HEADERS = {
 # ─── Models ──────────────────────────────────────────────────────────────────
 
 class SearchRequest(BaseModel):
-    keywords: str = "healthcare AI engineer"
-    location: str = "India"
+    keywords: str = ""   # empty → derived from the user's career profile
+    location: str = ""   # empty → first location in the user's career profile
     platforms: list[str] = ["linkedin", "naukri", "wellfound"]
     max_jobs: int = 10
 
@@ -55,7 +55,7 @@ def _match_score(title: str, company: str) -> tuple[int, list[str]]:
     text = f"{title} {company}".lower()
     score = 0
     matched = []
-    for skill, weight in RESUME_SKILLS.items():
+    for skill, weight in get_resume_skills().items():
         if skill in text:
             score += weight
             matched.append(skill)
@@ -133,6 +133,19 @@ def scrape_wellfound(keywords: str, location: str, max_jobs: int) -> list[dict]:
 
 @router.post("/api/search")
 def search_jobs(req: SearchRequest):
+    cp = get_career_profile()
+    if not req.keywords:
+        roles = cp.get("target_roles") or []
+        if not roles:
+            from fastapi.responses import JSONResponse
+            c = career_completeness(cp)
+            return JSONResponse(status_code=400, content={
+                "status": "error", "message": "No keywords given and no target roles in your career profile",
+                "profile_complete": False, "missing": c["missing"]})
+        domains = cp.get("domains") or []
+        req.keywords = f"{roles[0]} {domains[0]}" if domains else roles[0]
+    if not req.location:
+        req.location = (cp.get("locations") or [""])[0]
     all_jobs = []
     if "linkedin" in req.platforms:
         all_jobs.extend(scrape_linkedin(req.keywords, req.location, req.max_jobs))

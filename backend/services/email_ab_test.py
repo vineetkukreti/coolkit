@@ -28,8 +28,7 @@ from datetime import datetime
 
 import requests
 
-from config import RESUME_SKILLS
-from user_settings import get_profile
+from user_settings import get_profile, get_resume_skills
 
 
 # ─── Variant Strategies ─────────────────────────────────────────────────────
@@ -82,11 +81,11 @@ def generate_ab_variants(job: dict) -> dict:
     """
     from llm.client import call_cloud_llm
 
-    role = job.get("role", "AI/ML role")
+    role = job.get("role") or "the role"
     company = job.get("company", "the company")
     content = (job.get("content", "") or "")[:800]
 
-    skills_list = ", ".join(list(RESUME_SKILLS.keys())[:15])
+    skills_list = ", ".join(list(get_resume_skills().keys())[:15])
 
     variants = {}
     for variant_key, strategy in VARIANT_STRATEGIES.items():
@@ -94,7 +93,7 @@ def generate_ab_variants(job: dict) -> dict:
 
 STRATEGY: {strategy['instruction']}
 
-CANDIDATE: {get_profile()['name']}, {get_profile().get('current_title', 'Engineer')}, {get_profile().get('experience_years', 0)} years.
+CANDIDATE: {get_profile()['name']}, {get_profile().get('current_title', '')}, {get_profile().get('experience_years', 0)} years.
 Skills: {skills_list}
 {('Currently at ' + get_profile()['employer'] + '. ') if get_profile().get('employer') else ''}{get_profile().get('skills_summary', '')}
 

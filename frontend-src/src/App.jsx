@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, Navigate } from 'react-router-dom'
 import Sidebar from './components/Sidebar'
 import { ToastProvider } from './components/Toast'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -7,6 +7,7 @@ import BrowserBar from './components/BrowserBar'
 import { useLinkedInStatus } from './components/ConnectGate'
 import { AuthProvider } from './lib/auth'
 import ProtectedRoute from './components/ProtectedRoute'
+import Onboarding, { useOnboardingGate } from './components/Onboarding'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
@@ -17,7 +18,9 @@ import InsightsPage from './pages/InsightsPage'
 import Pipeline from './pages/Pipeline'
 import LeadDetail from './pages/LeadDetail'
 import AITools from './pages/AITools'
-import SkillsIntelligence from './pages/SkillsIntelligence'
+import ResumeBuilder from './pages/ResumeBuilder'
+import MarketIntel from './pages/MarketIntel'
+import AgentHub from './pages/AgentHub'
 import SettingsPage from './pages/Settings'
 import Logs from './pages/Logs'
 import JobInbox from './pages/JobInbox'
@@ -28,6 +31,7 @@ function AppShell() {
   const { running, logged_in, checking, unreachable, refresh } = useLinkedInStatus()
 
   const isConnected = running && logged_in
+  const onboarding = useOnboardingGate()
 
   // Track whether the user was ever connected in this session
   const wasEverConnected = useRef(false)
@@ -84,6 +88,9 @@ function AppShell() {
   // ── Full app (always accessible — connect via BrowserBar when ready) ──────
   return (
     <div className="flex min-h-screen">
+      {onboarding.show && (
+        <Onboarding initialProfile={onboarding.profile} apiMissing={onboarding.apiMissing} onClose={onboarding.dismiss} />
+      )}
       <Sidebar />
       <div className="flex-1 flex flex-col overflow-hidden">
 
@@ -126,7 +133,10 @@ function AppShell() {
             <Route path="/pipeline/:id" element={<LeadDetail />} />
             <Route path="/insights" element={<InsightsPage />} />
             <Route path="/ai-tools" element={<AITools />} />
-            <Route path="/skills" element={<SkillsIntelligence />} />
+            <Route path="/resume-builder" element={<ResumeBuilder />} />
+            <Route path="/market" element={<MarketIntel />} />
+            <Route path="/agents" element={<AgentHub />} />
+            <Route path="/skills" element={<Navigate to="/market?tab=all" replace />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/logs" element={<Logs />} />
 

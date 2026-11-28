@@ -644,11 +644,14 @@ def get_dashboard_data(conn: sqlite3.Connection) -> dict:
 # ─── Gap Analysis ──────────────────────────────────────────────────────────
 
 def compute_gap_analysis(conn: sqlite3.Connection) -> dict:
-    """Compare RESUME_SKILLS against market demands."""
-    from config import RESUME_SKILLS
+    """Compare the current user's career-profile skills against market demands."""
+    from user_settings import get_resume_skills
 
     # Normalize resume skill names
-    resume_skills_lower = {k.lower(): v for k, v in RESUME_SKILLS.items()}
+    resume_skills_lower = {k.lower(): v for k, v in get_resume_skills().items()}
+    if not resume_skills_lower:
+        return {"has_data": False, "profile_complete": False, "missing": ["skills"],
+                "message": "Add your skills to your career profile to see a gap analysis"}
 
     # Alias map for common name differences (resume name → taxonomy name)
     _SKILL_ALIASES = {
@@ -774,8 +777,31 @@ def compute_gap_analysis(conn: sqlite3.Connection) -> dict:
 
 # ─── Trends & News (Gemini-powered) ────────────────────────────────────────
 
-_trend_cache = {"data": None, "fetched_at": None}
-_news_cache = {"data": None, "fetched_at": None}
+# Keyed by the user's career focus (roles + domains) so one user's personalised
+# trends/news are never served to a user with a different profile.
+_trend_cache: dict = {}
+_news_cache: dict = {}
+
+
+def _focus() -> tuple[str, str, str]:
+    """(cache key, roles text, domains text) from the current user's career profile."""
+    from user_settings import get_career_profile
+    cp = get_career_profile()
+    roles = ", ".join(cp.get("target_roles") or []) or "job seekers in general"
+    domains = ", ".join(cp.get("domains") or []) or "any industry"
+    return f"{roles.lower()}|{domains.lower()}", roles, domains
+
+
+def _cache_get(cache: dict):
+    key = _focus()[0]
+    entry = cache.get(key)
+    if entry and datetime.now() - entry["fetched_at"] < _CACHE_TTL:
+        return entry["data"]
+    return None
+
+
+def _cache_put(cache: dict, data) -> None:
+    cache[_focus()[0]] = {"data": data, "fetched_at": datetime.now()}
 _CACHE_TTL = timedelta(hours=24)
 
 
@@ -790,30 +816,32 @@ def _call_gemini(prompt: str, max_tokens: int = 2000) -> str | None:
 
 def get_trend_data() -> dict:
     """Return cached trends or generate fresh data."""
-    if _trend_cache["data"] and _trend_cache["fetched_at"] and \
-       datetime.now() - _trend_cache["fetched_at"] < _CACHE_TTL:
-        return _trend_cache["data"]
+    cached = _cache_get(_trend_cache)
+    if cached:
+        return cached
     return {"has_data": False, "message": "Click Refresh to fetch latest trends"}
 
 
 def refresh_trends() -> dict:
     """Fetch fresh trend data from Gemini."""
-    prompt = """You are an AI/ML industry analyst. It's April 2026. List the most trending tools, frameworks, and AI models RIGHT NOW for AI/ML Engineers, especially those working in healthcare AI.
+    _, roles, domains = _focus()
+    today = datetime.now().strftime("%B %Y")
+    prompt = f"""You are an industry and labour-market analyst. It's {today}. List the most trending tools, skills, certifications and methods RIGHT NOW for professionals in these target roles: {roles} (industries: {domains}).
 
 Return a JSON object with this exact structure:
-{
+{{
     "hot_tools": [
-        {"name": "Tool Name", "description": "What it does in 1 sentence", "why_hot": "Why it's trending now", "relevance": "High/Medium/Low relevance for Healthcare AI Engineer"}
+        {{"name": "Tool or skill", "description": "What it does in 1 sentence", "why_hot": "Why it's trending now", "relevance": "High/Medium/Low relevance for the candidate's target roles"}}
     ],
     "rising_models": [
-        {"name": "Model Name", "description": "What it is", "why_hot": "Why it matters", "relevance": "High/Medium/Low"}
+        {{"name": "Emerging practice, method or technology", "description": "What it is", "why_hot": "Why it matters", "relevance": "High/Medium/Low"}}
     ],
     "must_know_frameworks": [
-        {"name": "Framework", "description": "What it does", "why_hot": "Why learn it", "relevance": "High/Medium/Low"}
+        {{"name": "Framework, standard or certification", "description": "What it does", "why_hot": "Why learn it", "relevance": "High/Medium/Low"}}
     ]
-}
+}}
 
-Include 5-7 items per section. Focus on what's genuinely new and in-demand in 2026, not just classics. Reply ONLY with valid JSON."""
+Include 5-7 items per section. Focus on what's genuinely new and in-demand now for these roles, not just classics. Only include items that genuinely exist. Reply ONLY with valid JSON."""
 
     text = _call_gemini(prompt)
     if not text:
@@ -827,8 +855,7 @@ Include 5-7 items per section. Focus on what's genuinely new and in-demand in 20
         data = json.loads(text)
         data["has_data"] = True
         data["fetched_at"] = datetime.now().isoformat()
-        _trend_cache["data"] = data
-        _trend_cache["fetched_at"] = datetime.now()
+        _cache_put(_trend_cache, data)
         return data
     except json.JSONDecodeError as e:
         log.error(f"Trend JSON parse error: {e}")
@@ -837,34 +864,36 @@ Include 5-7 items per section. Focus on what's genuinely new and in-demand in 20
 
 def get_news_data() -> dict:
     """Return cached news or generate fresh."""
-    if _news_cache["data"] and _news_cache["fetched_at"] and \
-       datetime.now() - _news_cache["fetched_at"] < _CACHE_TTL:
-        return _news_cache["data"]
+    cached = _cache_get(_news_cache)
+    if cached:
+        return cached
     return {"has_data": False, "message": "Click Refresh to fetch latest news"}
 
 
 def refresh_news() -> dict:
     """Fetch fresh industry news from Gemini."""
-    prompt = """You are an AI industry journalist. It's April 2026. List the most important recent news and developments in:
-1. Healthcare AI / Clinical AI
-2. AI/ML Engineering (tools, frameworks, deployment)
-3. AI job market and hiring trends
+    _, roles, domains = _focus()
+    today = datetime.now().strftime("%B %Y")
+    prompt = f"""You are an industry journalist. It's {today}. List the most important recent news and developments relevant to a job seeker with these target roles: {roles} (industries: {domains}). Cover:
+1. The candidate's industries
+2. Tools, skills and practices for the target roles
+3. The job market and hiring trends for the target roles
 
 Return a JSON object:
-{
+{{
     "articles": [
-        {
+        {{
             "title": "Article title",
             "summary": "2-3 sentence summary",
             "source": "Publication name",
-            "date": "2026-04-XX",
-            "tags": ["Healthcare AI", "LLMs"],
+            "date": "YYYY-MM-DD",
+            "tags": ["tag1", "tag2"],
             "url": ""
-        }
+        }}
     ]
-}
+}}
 
-Include 8-12 items. Focus on real, significant developments from 2026. Reply ONLY with valid JSON."""
+Include 8-12 items. Focus on real, significant recent developments; do not invent articles. Reply ONLY with valid JSON."""
 
     text = _call_gemini(prompt)
     if not text:
@@ -878,8 +907,7 @@ Include 8-12 items. Focus on real, significant developments from 2026. Reply ONL
         data = json.loads(text)
         data["has_data"] = True
         data["fetched_at"] = datetime.now().isoformat()
-        _news_cache["data"] = data
-        _news_cache["fetched_at"] = datetime.now()
+        _cache_put(_news_cache, data)
         return data
     except json.JSONDecodeError as e:
         log.error(f"News JSON parse error: {e}")

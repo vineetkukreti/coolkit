@@ -253,10 +253,12 @@ def _fill_form_fields(page, job_context: dict = None):
         upload = page.query_selector('input[type="file"]')
         if upload:
             from services.resume_selector import get_resume_for_job
-            resume_path = Path(get_resume_for_job(job_context))
-            if not resume_path.exists():
-                resume_path = Path(get_profile().get("resume_path", "assets/resumes/default/resume.pdf"))
-            if resume_path.exists():
+            selected = get_resume_for_job(job_context)  # "" for non-owner users
+            if not selected or not Path(selected).is_file():
+                # The user's own upload only — never another user's / the owner's file.
+                selected = get_profile().get("resume_path") or ""
+            resume_path = Path(selected) if selected else None
+            if resume_path is not None and resume_path.is_file():
                 upload.set_input_files(str(resume_path))
     except Exception:
         pass
@@ -474,11 +476,11 @@ def _llm_answer_question(question: str, job_context: dict = None, options: list 
     try:
         from services.ai_tools import _call_gemini
 
-        role = (job_context or {}).get("role", "AI/ML role")
+        role = (job_context or {}).get("role") or "this role"
         company = (job_context or {}).get("company", "the company")
         content = (job_context or {}).get("content", "")[:500]
 
-        from config import get_profile_context
+        from user_settings import get_profile_context  # per-user (was global owner profile)
         profile_ctx = get_profile_context()
 
         prompt = f"""Answer this job application form question concisely (2-4 sentences max).
@@ -582,7 +584,7 @@ def _email_apply(conn, job: dict) -> dict:
     try:
         from services.email_service import send_email_with_resume
 
-        role = job.get("role", "AI Engineer")
+        role = job.get("role") or "the role"
         company = job.get("company", "your company")
 
         # Use tier to decide personalization level
@@ -619,7 +621,7 @@ def _generate_personalized_email(job: dict) -> tuple[str, str]:
     """Generate a personalized email using Gemini, fall back to template.
     Returns (subject, body) tuple.
     """
-    role = job.get("role", "AI Engineer")
+    role = job.get("role") or "the role"
     company = job.get("company", "your company")
 
     # Try Gemini personalization using the full post content
@@ -767,6 +769,21 @@ class AutoApplyEngine:
             return False, "already-applied"
         if quota_remaining(self.conn) <= 0:
             return False, "daily-quota-reached"
+
+        # No career profile → we can't judge fit; never spray applications.
+        from user_settings import career_completeness
+        if not career_completeness()["profile_complete"]:
+            return False, "career-profile-incomplete"
+
+        # Never apply to companies the user excluded (incl. current employer).
+        company = (job.get("company") or "").lower()
+        if company:
+            from user_settings import get_excluded_companies
+            norm = " " + " ".join(company.replace("-", " ").replace("_", " ").split()) + " "
+            for ex in get_excluded_companies():
+                ex = " ".join(ex.replace("-", " ").replace("_", " ").split())
+                if ex and f" {ex} " in norm:
+                    return False, "excluded-company"
 
         # Smart score gate: skip jobs below minimum threshold
         smart_score = job.get("smart_score")

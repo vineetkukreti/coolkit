@@ -3009,8 +3009,171 @@ Several operations run in background threads. Use these polling intervals for re
 | `GET /api/leads/enrich/status` | 3s | Email enrichment progress |
 | `GET /api/followup/worker-status` | 3s | Follow-up sending progress |
 | `GET /api/email/imap-status` | 30s | IMAP polling state |
+| `GET /api/resume-builder/scan/status` | 2s | LinkedIn profile scan progress (`status`: idle/running/done/error) |
 
 All polling endpoints return a `running` boolean. Stop polling when `running` is `false`.
+
+---
+
+## Resume Builder
+
+Scans the logged-in user's **own** LinkedIn profile (via `linkedin.com/in/me/` on the shared browser thread) and generates a grounded one-page LaTeX resume. Snapshots live in the per-user `linkedin_snapshots` table.
+
+| Endpoint | Body | Notes |
+|----------|------|-------|
+| `POST /api/resume-builder/scan` | -- | Starts a background scan. `409` with `code: browser_not_connected` / `already_running`. |
+| `GET /api/resume-builder/scan/status` | -- | `{status, step, progress, total, error, error_code, snapshot_id}` |
+| `GET /api/resume-builder/snapshot` | -- | Latest snapshot `{id, profile_url, created_at, snapshot}` or `snapshot: null` |
+| `PUT /api/resume-builder/snapshot/{id}` | `{snapshot}` | Save user edits (404 if the id isn't the caller's) |
+| `GET /api/resume-builder/roles` | -- | Preset target roles + default |
+| `POST /api/resume-builder/generate` | `{role, jd_text?, focus_skills?}` | `{latex, warnings, role, snapshot_id, focus_applied, focus_dropped}`; 404 `no_snapshot`, 502 on AI failure. `focus_skills` are emphasised only if they appear in the snapshot/profile; others are returned in `focus_dropped` and never used |
+
+```bash
+curl -X POST localhost:8000/api/resume-builder/generate -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"role":"Forward Deployed Engineer","jd_text":"..."}'
+```
+
+---
+
+## Market Intel
+
+Per-role market stats computed from the **current user's** scraped jobs (`jobs` + `posts`, matched by job title; window = scrape date `jobs.created_at`). Skills are detected with the skills-intel taxonomy plus the user's own career-profile skills. UI: `/market` (`/skills` redirects to `/market?tab=all`, which embeds the existing Skills Intelligence dashboard).
+
+| Endpoint | Body / query | Response |
+|----------|--------------|----------|
+| `GET /api/market/roles` | — | `{roles}` from the career profile's `target_roles` |
+| `GET /api/market/role?role=` | `role` (≤120 chars) | `{role, sample_size, prior_sample_size, low_data, low_data_threshold (20), demand:{last_30d, prior_30d, change_pct}, top_skills:[{skill, count, pct, category}], rising_skills:[{skill, pct_now, pct_prior, delta_pts}], seniority:[{level,count,pct}], experience:[{bucket,count,pct}], salary:[{currency, postings, min, max, median_mid}], coverage:{items:[{skill, status, evidence, pct}], coverage_pct, has_resume, has_snapshot, has_profile}}`; 400 on bad role |
+| `POST /api/market/improve-resume` | `{role, jd_text?}` | Regenerates the resume with `focus_skills` = skills with status `evidence_not_on_resume`. `{latex, warnings, focus_requested, focus_applied, focus_dropped, coverage_before, coverage_after, coverage_basis, missing}`; 404 `no_snapshot` |
+| `POST /api/market/learning-plan` | `{role, skills[]}` (≤10) | `{plan:[{skill, why, steps[], proof, est_hours}], never_added_to_resume: true}`; items for skills not requested are dropped; 502 on AI failure |
+| `POST /api/market/web-trends` | `{role}` | Web-sourced via the Agent Hub browser provider: `{source:"web", provider, trends:[{name, summary, url}], sources:[{url,title}], fetched_at}`. Trends citing a URL that was not read are dropped. 502 if the browser/search fails |
+
+Coverage `status`: `on_resume` (found in uploaded resume text), `evidence_not_on_resume` (found in career profile or latest LinkedIn snapshot only), `missing`.
+
+```bash
+curl "localhost:8000/api/market/role?role=Data%20Analyst" -H "Authorization: Bearer $TOKEN"
+```
+
+---
+
+## Agent Hub
+
+Per-user connectors, agent catalog, run log and approvals. UI: `/agents`. Runs are stored in the per-user `agent_runs` table (`status` ∈ `queued, running, needs_review, done, failed`; `review_decision` ∈ `approved, rejected`). Outbound agents (`email_drafter`, `followup_writer`) always stop at `needs_review`. **Approval never sends anything**; if the email has a recipient it is saved as an `email_outreach` row with `status='draft'`, `source='agent'`.
+
+| Endpoint | Body | Response |
+|----------|------|----------|
+| `GET /api/agents/connectors` | — | `{connectors:{browser_provider, obscura_cdp_url, obscura_api_key_set, obscura_api_key_masked, default_runner, agy_template, agy_template_verified:false, cli_runners_allowed}, clis:[{name, installed, path, version, verified_invocation}]}` |
+| `PUT /api/agents/connectors` | any of `{browser_provider: playwright\|obscura, obscura_cdp_url, obscura_api_key, default_runner: builtin\|claude\|codex\|agy, agy_template}` | Saved connectors (key encrypted, returned masked). Masked value sent back is ignored; `""` clears. 400 on invalid URL/template |
+| `POST /api/agents/connectors/test-browser` | `{provider?, obscura_cdp_url?, obscura_api_key?}` | Connects (`connect_over_cdp` for Obscura, throwaway headless Chromium otherwise), opens example.com: `{title, latency_ms}`; 502 with a readable message on failure |
+| `GET /api/agents/catalog` | — | `{agents:[{id, name, description, fields, output, outbound, uses_browser}]}` |
+| `POST /api/agents/runs` | `{agent, inputs, runner?}` | `{run}` (queued; executes in a background thread with the user's context) |
+| `GET /api/agents/runs?status=` | — | `{runs}` newest first |
+| `GET /api/agents/runs/{id}` | — | `{run}`; 404 if not the caller's |
+| `POST /api/agents/runs/{id}/review` | `{decision: approved\|rejected, edited_output?: {email:{to,subject,body}}}` | `{run, message}`; 409 if the run is not `needs_review` |
+
+Runners: `builtin` (NVIDIA → Gemini via `llm/client.py`), `claude` → `claude -p <prompt> --output-format json`, `codex` → `codex exec <prompt>`, `agy` → editable template (default `agy {prompt}`, **unverified**; must start with `agy` and contain `{prompt}`). CLIs run with an argv list (no shell), stdin closed, a temp cwd and a 300 s timeout; a failed CLI run falls back to `builtin`. CLI runners are only available to the legacy owner unless `COOLKIT_CLI_RUNNERS=all`, because they use the host's CLI logins.
+
+```bash
+curl -X POST localhost:8000/api/agents/runs -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"agent":"interview_prep","inputs":{"company":"Acme","role":"Analyst"},"runner":"builtin"}'
+```
+
+---
+
+## Career profile
+
+Per-user description of what the user is looking for. It drives scoring (smart filter, ATS scorer, quality gate, fitness filter), scraper queries, skills intel, the email/apply exclusion list and LLM prompts. Stored in the per-user `user_settings` table under key `career_profile`.
+
+- **New users start empty.** Nothing defaults to a particular career or industry. Until the profile is complete, scorers return `smart_score: null` / `verdict: "NEEDS_SETUP"` instead of a number, and query builders return no queries.
+- **Legacy owner** (no user context, or uid == `COOLKIT_LEGACY_USER_ID`) falls back to the `config.py` values (`TARGET_ROLES`, `RESUME_SKILLS`, `DOMAIN_KEYWORDS`, `ACTIVE_REGIONS`, `PROFILE`), so `source` is `"legacy_config"` until they save.
+- `/api/settings/search-config` still works. Its `target_roles`, `domain_keywords`, `resume_skills` and `active_regions` keys are views of this profile (`resume_skills` ⇄ `skills`).
+
+**Required for `profile_complete`:** `target_roles` (non-empty), `skills` (non-empty), and either `locations` or `remote_pref` set to `remote`/`any`. If a requirement is missing, `missing` lists `target_roles`, `skills` or `locations_or_remote`.
+**Recommended (`recommended_missing`):** `years_experience`, `seniority`, `domains`.
+
+### Career profile object
+
+| Field | Type | Validation |
+|-------|------|------------|
+| `target_roles` | string[] | ≤200, deduped (case-insensitive) |
+| `role_keywords` | {role: string[]} | optional title aliases (lower-cased) |
+| `seniority` | string | `""`, `intern`, `entry`, `junior`, `mid`, `senior`, `lead`, `manager`, `director`, `executive` |
+| `years_experience` | number \| null | 0–60 |
+| `skills` | {name: weight} | weight 1–5 (int). A plain list of names is also accepted and gets weight 3. Names are lower-cased. |
+| `domains` | string[] | industries, e.g. `["retail"]` |
+| `domain_keywords` | string[] | words that signal those industries in a JD. If empty, `domains` is used. |
+| `locations` | string[] | cities/countries |
+| `active_regions` | string[] | subset of `GET /api/settings/search-config` → `available_regions` |
+| `remote_pref` | string | `""`, `remote`, `hybrid`, `onsite`, `any` |
+| `min_salary` | number | ≥ 0 |
+| `salary_currency` | string | 3-letter ISO code or `""` |
+| `excluded_companies` | string[] | never emailed or auto-applied to. Entries that look like domains (`acme.com`) also block email domains. The profile `employer` and `employer_domain` are always added. |
+| `job_types` | string[] | `full_time`, `part_time`, `contract`, `internship`, `temporary`, `freelance` |
+| `languages` | string[] | |
+| `headline` | string | ≤200 chars |
+| `summary` | string | ≤2000 chars |
+| `sources_enabled` | string[] | scraper source keys (`config_sources` CUSTOM/GENERIC keys). Stored as a UI preference; `[]` means no preference. |
+
+### GET `/api/settings/career-profile`
+
+```json
+{
+  "status": "ok",
+  "career_profile": { "...fields above...": "", "source": "empty | user | legacy_config" },
+  "profile_complete": false,
+  "missing": ["target_roles", "skills", "locations_or_remote"],
+  "recommended_missing": ["years_experience", "seniority", "domains"]
+}
+```
+
+### PUT `/api/settings/career-profile`
+
+Partial update: only the keys you send change. Honors `X-Settings-Token` like the other settings writes.
+
+200:
+```json
+{ "status": "ok", "message": "Career profile saved",
+  "career_profile": { "...": "", "source": "user" },
+  "profile_complete": true, "missing": [], "recommended_missing": [] }
+```
+400 (nothing saved):
+```json
+{ "status": "error", "message": "Invalid career profile",
+  "errors": ["seniority: must be one of [...]", "skills.x: weight must be a number 1-5", "unknown fields: bogus"] }
+```
+
+```bash
+curl -X PUT localhost:8000/api/settings/career-profile -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"target_roles":["HR Business Partner"],"skills":{"recruiting":5,"onboarding":4},"locations":["Manchester"],"remote_pref":"hybrid"}'
+```
+
+### POST `/api/settings/career-profile/suggest-from-resume`
+
+Asks the cloud LLM (NVIDIA, falling back to Gemini) to propose profile values from the user's uploaded resume, or from `resume_text` if you send it. **Nothing is saved.** Show the suggestions, let the user edit them, then `PUT` the confirmed values.
+
+Body (optional): `{ "resume_text": "..." }`
+
+200:
+```json
+{ "status": "ok", "message": "Review these suggestions, then save.",
+  "suggestions": { "target_roles": [], "skills": {}, "years_experience": 4, "seniority": "mid",
+                   "domains": [], "domain_keywords": [], "locations": [], "languages": [],
+                   "headline": "", "summary": "", "excluded_companies": ["<current employer>"] },
+  "dropped": ["skills.triage: weight must be a number 1-5"],
+  "latency_ms": 1830, "saved": false }
+```
+400: `{ "status": "error", "message": "No resume uploaded..." | "Could not parse AI response..." | "AI provider error: ..." }`
+
+### Related response changes
+
+- `GET /api/settings/all` adds `career_profile_status: {profile_complete, missing, recommended_missing}`.
+- Smart-filter scoring (`score_job` and the routes built on it) returns this when the profile is incomplete: `{smart_score: null, verdict: "NEEDS_SETUP", status: "unscored", profile_complete: false, missing: [...], breakdown: {}}`. Complete results include `profile_complete: true`.
+- `score_all_unscored` (the "score all" route) returns `{scored: 0, profile_complete: false, missing, message}` and writes nothing.
+- ATS score (`compute_ats_score`) returns `{ats_score: null, verdict: "needs_setup", status: "unscored", profile_complete: false, missing_profile_fields: ["skills"], ...}` when the user has no skills.
+- Quality gate returns `tier: "needs_setup", should_apply: false, profile_complete: false, missing`. Batch gate returns `{total: 0, jobs: [], profile_complete: false, missing}`.
+- Skills gap analysis returns `{has_data: false, profile_complete: false, missing: ["skills"]}`.
+- `POST /api/search`: `keywords` and `location` now default to `""` and are filled from the profile. If there are no target roles, it returns 400 `{status: "error", profile_complete: false, missing}`.
+- `GET /api/resume-builder/roles`: non-owner users get their own `target_roles` (default = first one).
 
 ---
 

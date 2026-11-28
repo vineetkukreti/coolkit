@@ -100,7 +100,7 @@ function ConfirmModal({ title, description, confirmLabel = "Confirm", cancelLabe
         <div className="px-5 py-4"><p className="text-sm text-fg-secondary leading-relaxed">{description}</p></div>
         <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-border">
           <button onClick={onCancel} className="px-4 py-2 rounded-lg border border-border text-fg-secondary text-sm hover:text-fg-primary transition-colors">{cancelLabel}</button>
-          <button onClick={onConfirm} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${danger ? "bg-danger text-white hover:bg-danger/90" : "bg-accent text-white hover:bg-accent/90"}`}>{confirmLabel}</button>
+          <button onClick={onConfirm} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${danger ? "bg-danger text-on-accent hover:bg-danger-bg" : "bg-accent text-on-accent hover:bg-accent-hover"}`}>{confirmLabel}</button>
         </div>
       </div>
     </div>
@@ -202,7 +202,7 @@ function EmailRow({ post, onGenerate, onSend, onSaveDraft, attachResume, generat
                     <Save size={12} /> Save Draft
                   </button>
                   <button onClick={handleSend} disabled={sending || !editSubject || !editBody}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors">
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-on-accent text-xs font-medium hover:bg-accent-hover disabled:opacity-50 transition-colors">
                     {sending ? <RefreshCw size={12} className="animate-spin" /> : <Send size={12} />}
                     {sending ? "Sending..." : "Send Email"}
                   </button>
@@ -785,7 +785,7 @@ export default function EmailOutreach() {
               <Sparkles size={14} /> Generate All
             </button>
             <button onClick={() => setBulkSendConfirm(true)} disabled={sendWorker.running || draftCount === 0}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors">
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent text-on-accent text-sm font-medium hover:bg-accent-hover disabled:opacity-50 transition-colors">
               <Zap size={14} /> Send All Drafts ({draftCount})
             </button>
           </div>

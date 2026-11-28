@@ -90,9 +90,9 @@ function StepIndicator({ steps, currentStep }) {
                 className={`
                   flex items-center justify-center rounded-full transition-all duration-500 font-semibold text-sm
                   ${isCompleted
-                    ? 'w-9 h-9 bg-success text-white'
+                    ? 'w-9 h-9 bg-success-bg text-success'
                     : isActive
-                      ? 'w-10 h-10 bg-accent text-white ring-4 ring-accent/20'
+                      ? 'w-10 h-10 bg-accent text-on-accent ring-4 ring-accent/20'
                       : 'w-9 h-9 bg-bg-tertiary text-fg-muted border border-border'
                   }
                 `}
@@ -471,7 +471,7 @@ export default function Scraper() {
                   <button
                     onClick={() => handleBrowserAction(api.startBrowser, 'start')}
                     disabled={actionLoading !== null}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent/90 text-white text-sm font-medium rounded-xl transition-colors disabled:opacity-60"
+                    className="flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent-hover text-on-accent text-sm font-medium rounded-xl transition-colors disabled:opacity-60"
                   >
                     {actionLoading === 'start' ? <Loader2 size={15} className="animate-spin" /> : <Play size={15} />}
                     Launch Browser
@@ -482,7 +482,7 @@ export default function Scraper() {
                       <button
                         onClick={() => handleBrowserAction(api.openLogin, 'login')}
                         disabled={actionLoading !== null}
-                        className="flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent/90 text-white text-sm font-medium rounded-xl transition-colors disabled:opacity-60"
+                        className="flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent-hover text-on-accent text-sm font-medium rounded-xl transition-colors disabled:opacity-60"
                       >
                         {actionLoading === 'login' ? <Loader2 size={15} className="animate-spin" /> : <LogIn size={15} />}
                         Open LinkedIn Login
@@ -617,7 +617,7 @@ export default function Scraper() {
                             <div className={`mt-0.5 w-3 h-3 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
                               sources[key] ? 'border-accent bg-accent' : 'border-fg-muted'
                             }`}>
-                              {sources[key] && <span className="text-white text-[8px] font-bold">✓</span>}
+                              {sources[key] && <span className="text-on-accent text-[8px] font-bold">✓</span>}
                             </div>
                             <p className={`text-[11px] font-medium leading-tight ${sources[key] ? 'text-fg-primary' : 'text-fg-secondary'}`}>{label}</p>
                           </button>
@@ -633,7 +633,7 @@ export default function Scraper() {
                 <Sparkles size={16} className="text-accent mt-0.5 flex-shrink-0" />
                 <p className="text-xs text-fg-secondary leading-relaxed">
                   Each post is analyzed by LLM for relevance, role, company, and contact info.
-                  Only healthcare AI, GenAI &amp; agentic AI roles are kept.
+                  Only roles matching your Job preferences (Settings › Job preferences) are kept.
                 </p>
               </div>
 
@@ -641,7 +641,7 @@ export default function Scraper() {
               <button
                 onClick={handleStartScraping}
                 disabled={!isConnected || scraping}
-                className="w-full flex items-center justify-center gap-2.5 py-3.5 bg-gradient-to-r from-accent to-accent/80 hover:from-accent/90 hover:to-accent/70 text-white text-sm font-semibold rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-accent/20"
+                className="w-full flex items-center justify-center gap-2.5 py-3.5 bg-accent hover:bg-accent-hover text-on-accent text-sm font-semibold rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-accent/20"
               >
                 <Play size={16} />
                 Start Scraping
@@ -682,7 +682,7 @@ export default function Scraper() {
                     </button>
                     <button
                       onClick={handleStopScraping}
-                      className="flex items-center gap-1.5 px-3.5 py-2 bg-danger hover:bg-danger/90 text-white text-xs font-medium rounded-lg transition-colors"
+                      className="flex items-center gap-1.5 px-3.5 py-2 bg-danger hover:bg-danger-bg text-danger text-xs font-medium rounded-lg transition-colors"
                     >
                       <Square size={13} />
                       Stop All
@@ -844,7 +844,7 @@ export default function Scraper() {
               <div className="flex items-center gap-3 flex-wrap">
                 <button
                   onClick={() => navigate('/find?tab=posts')}
-                  className="flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent/90 text-white text-sm font-medium rounded-xl transition-colors"
+                  className="flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent-hover text-on-accent text-sm font-medium rounded-xl transition-colors"
                 >
                   <Database size={15} />
                   View All Posts
@@ -884,7 +884,7 @@ export default function Scraper() {
               </div>
               <div className="text-left">
                 <h2 className="text-sm font-semibold text-fg-primary">ATS Job Board Scanner</h2>
-                <p className="text-xs text-fg-muted">Scan Greenhouse, Ashby &amp; Lever APIs for healthcare AI jobs</p>
+                <p className="text-xs text-fg-muted">Scan Greenhouse, Ashby &amp; Lever APIs for jobs matching your target roles</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
@@ -907,7 +907,7 @@ export default function Scraper() {
               <button
                 onClick={handleAtsScan}
                 disabled={atsScanning}
-                className="flex items-center justify-center gap-2.5 px-5 py-2.5 bg-accent hover:bg-accent/90 text-white text-sm font-medium rounded-xl transition-colors disabled:opacity-60"
+                className="flex items-center justify-center gap-2.5 px-5 py-2.5 bg-accent hover:bg-accent-hover text-on-accent text-sm font-medium rounded-xl transition-colors disabled:opacity-60"
               >
                 {atsScanning ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}
                 {atsScanning ? 'Scanning...' : 'Scan Now'}

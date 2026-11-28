@@ -208,7 +208,7 @@ function EmailButton({ post }) {
   return (
     <button
       onClick={handleEmail}
-      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent/90 transition-colors"
+      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent text-on-accent text-sm font-medium hover:bg-accent-hover transition-colors"
     >
       <Mail size={13} />
       Email
@@ -292,7 +292,7 @@ function formatLogEntry(entry) {
     case "llm":
       return {
         icon: "\u{1F9E0}",
-        color: "text-purple-400",
+        color: "text-info",
         text: `LLM extracting: ${entry.author}...`,
       };
     case "extract":
@@ -486,7 +486,7 @@ function ScraperPanel({ onScrapeDone }) {
               <button
                 onClick={handleStart}
                 disabled={starting}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent/90 disabled:opacity-60 transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-accent text-on-accent text-sm font-medium hover:bg-accent-hover disabled:opacity-60 transition-colors"
               >
                 {starting ? (
                   <Loader2 size={14} className="animate-spin" />
@@ -498,7 +498,7 @@ function ScraperPanel({ onScrapeDone }) {
             ) : (
               <button
                 onClick={handleStop}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-danger/90 text-white text-sm font-medium hover:bg-danger transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-danger-bg text-danger text-sm font-medium hover:bg-danger-bg transition-colors"
               >
                 <Square size={14} />
                 Stop
@@ -963,7 +963,7 @@ export default function Posts() {
                         {post.email ? (
                           <button
                             onClick={() => handleEmailClick(post)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-white text-xs font-medium hover:bg-accent/90 transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-accent text-on-accent text-xs font-medium hover:bg-accent-hover transition-colors"
                           >
                             <Mail size={12} />
                             Email

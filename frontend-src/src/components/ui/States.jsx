@@ -1,14 +1,16 @@
 import { AlertCircle, Lock, RefreshCw } from 'lucide-react'
+import Button, { buttonClass } from './Button'
 
-// Shared loading / empty / error / setup states (tokens from designs/coolkit_screen.pen).
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#A855F7] focus-visible:outline-offset-2'
-export const primaryBtn = `inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#A855F7] hover:bg-[#9333EA] text-white text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS}`
-export const secondaryBtn = `inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1C1C27] border border-[#2A2A38] text-[#F2F2F7] text-sm font-medium hover:bg-[#2A2A38] disabled:opacity-50 ${FOCUS}`
+// Shared loading / empty / error / setup states (DESIGN_SYSTEM.md §6.10).
+// Class-string exports kept for pages that style <button>/<Link> directly.
+export const primaryBtn = buttonClass({ variant: 'primary' })
+export const secondaryBtn = buttonClass({ variant: 'secondary' })
 
-const CARD = 'bg-[#14141C] border border-[#2A2A38] rounded-xl px-8 py-14 text-center flex flex-col items-center'
+// States sit inside the region they replace: no card of their own.
+const REGION = 'px-6 py-12 text-center flex flex-col items-center'
 
-/** Skeleton rows. `rows` count, `height` px per row. */
-export function Skeleton({ rows = 5, height = 48, label = 'Loading…', className = '' }) {
+/** Skeleton rows at real row heights. `rows` count, `height` px per row. */
+export function Skeleton({ rows = 5, height = 44, label = 'Loading…', className = '' }) {
   return (
     <div role="status" aria-live="polite" aria-busy="true" className={`flex flex-col gap-2 ${className}`}>
       <span className="sr-only">{label}</span>
@@ -17,54 +19,50 @@ export function Skeleton({ rows = 5, height = 48, label = 'Loading…', classNam
           key={i}
           aria-hidden="true"
           style={{ height }}
-          className="rounded-lg bg-[#1C1C27] border border-[#2A2A38] motion-safe:animate-pulse flex items-center gap-3 px-4"
-        >
-          <div className="h-3 rounded bg-[#2A2A38]" style={{ width: `${40 - (i % 3) * 8}%` }} />
-          <div className="h-3 w-16 rounded bg-[#2A2A38] ml-auto" />
-        </div>
+          className="rounded-sm bg-surface-2 motion-safe:animate-pulse"
+        />
       ))}
     </div>
   )
 }
 
-/** Renders an `action` given as a node or as {label, onClick, icon, disabled}. */
-function Action({ action, primary = true }) {
+/** Renders an `action` given as a node or as {label, onClick, icon, disabled, primary}. */
+function Action({ action, primary = false }) {
   if (!action) return null
   if (!action.label) return action
-  const Icon = action.icon
   return (
-    <button type="button" onClick={action.onClick} disabled={action.disabled} className={primary ? primaryBtn : secondaryBtn}>
-      {Icon && <Icon size={14} aria-hidden="true" />}
+    <Button
+      variant={action.primary ?? primary ? 'primary' : 'secondary'}
+      icon={action.icon}
+      onClick={action.onClick}
+      disabled={action.disabled}
+    >
       {action.label}
-    </button>
+    </Button>
   )
 }
 
 export function EmptyState({ icon: Icon, title, description, action }) {
   return (
-    <div className={CARD}>
-      {Icon && <Icon size={32} aria-hidden="true" className="text-[#9A9AB0] mb-3" />}
-      <p className="text-[#F2F2F7] font-medium mb-1">{title}</p>
-      {description && <p className="text-[#9A9AB0] text-sm max-w-md">{description}</p>}
+    <div className={REGION}>
+      {Icon && <Icon size={16} aria-hidden="true" className="text-text-tertiary mb-2" />}
+      <p className="text-[15px] leading-[22px] font-semibold text-text-primary mb-1">{title}</p>
+      {description && <p className="text-text-secondary text-sm max-w-md">{description}</p>}
       {action && <div className="mt-4"><Action action={action} /></div>}
     </div>
   )
 }
 
-export function ErrorState({ title = 'Something went wrong', description, onRetry, secondaryAction }) {
+export function ErrorState({ title = "Couldn't load this", description, onRetry, secondaryAction }) {
   return (
-    <div role="alert" className={CARD}>
-      <AlertCircle size={32} aria-hidden="true" className="text-[#EF4444] mb-3" />
-      <p className="text-[#F2F2F7] font-medium mb-1">{title}</p>
-      {description && <p className="text-[#9A9AB0] text-sm max-w-md">{description}</p>}
+    <div role="alert" className={REGION}>
+      <AlertCircle size={16} aria-hidden="true" className="text-danger mb-2" />
+      <p className="text-[15px] leading-[22px] font-semibold text-text-primary mb-1">{title}</p>
+      {description && <p className="text-text-secondary text-sm max-w-md">{description}</p>}
       {(onRetry || secondaryAction) && (
         <div className="mt-4 flex gap-2">
-          {onRetry && (
-            <button type="button" onClick={onRetry} className={primaryBtn}>
-              <RefreshCw size={14} aria-hidden="true" /> Retry
-            </button>
-          )}
-          <Action action={secondaryAction} primary={false} />
+          {onRetry && <Button icon={RefreshCw} onClick={onRetry}>Retry</Button>}
+          <Action action={secondaryAction} />
         </div>
       )}
     </div>
@@ -73,11 +71,11 @@ export function ErrorState({ title = 'Something went wrong', description, onRetr
 
 export function SetupRequired({ title, description, action }) {
   return (
-    <div className={CARD}>
-      <Lock size={28} aria-hidden="true" className="text-[#A855F7] mb-3" />
-      <p className="text-[#F2F2F7] font-medium mb-1">{title}</p>
-      {description && <p className="text-[#9A9AB0] text-sm max-w-md">{description}</p>}
-      {action && <div className="mt-4"><Action action={action} /></div>}
+    <div className={REGION}>
+      <Lock size={16} aria-hidden="true" className="text-text-tertiary mb-2" />
+      <p className="text-[15px] leading-[22px] font-semibold text-text-primary mb-1">{title}</p>
+      {description && <p className="text-text-secondary text-sm max-w-md">{description}</p>}
+      {action && <div className="mt-4"><Action action={action} primary /></div>}
     </div>
   )
 }

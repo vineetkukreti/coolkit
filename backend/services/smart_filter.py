@@ -21,8 +21,14 @@ import sqlite3
 import os
 from datetime import datetime
 
-from config import RESUME_SKILLS, DOMAIN_KEYWORDS, TARGET_ROLES
-from user_settings import get_profile
+from user_settings import get_career_profile, career_completeness
+
+# Verdict used when the user hasn't configured enough of their career profile to
+# score meaningfully. smart_score is None (never a misleading number).
+NEEDS_SETUP = "NEEDS_SETUP"
+
+_STOPWORDS = {"and", "or", "of", "the", "a", "an", "for", "in", "at", "to", "&", "/", "-",
+              "i", "ii", "iii", "sr", "jr", "senior", "junior", "lead", "head", "associate"}
 
 
 # ─── Scoring Weights ────────────────────────────────────────────────────────
@@ -30,10 +36,10 @@ from user_settings import get_profile
 WEIGHTS = {
     "role_match":       0.25,  # How well the role title matches target roles
     "skill_match":      0.25,  # How many resume skills appear in the JD
-    "domain_relevance": 0.20,  # Healthcare/clinical domain alignment
-    "experience_fit":   0.15,  # Experience level appropriateness (2yr)
+    "domain_relevance": 0.20,  # Alignment with the user's target industries/domains
+    "experience_fit":   0.15,  # Experience level vs the user's years of experience
     "quality_signals":  0.10,  # JD quality, company signals, specificity
-    "location_fit":     0.05,  # Remote-friendly, India-based, relocation-ok
+    "location_fit":     0.05,  # Location vs the user's locations / remote preference
 }
 
 # ─── Thresholds ──────────────────────────────────────────────────────────────
@@ -45,20 +51,50 @@ SKIP_THRESHOLD = 3.5        # < 3.5 → skip entirely
 
 # ─── Dimension Scorers ──────────────────────────────────────────────────────
 
-def _score_role_match(role: str, content: str) -> tuple[float, str]:
-    """Score how well the role matches target roles. Returns (0-10, reason)."""
+def _tokens(text: str) -> set[str]:
+    return {t for t in re.findall(r"[a-z0-9+#]+", (text or "").lower()) if t not in _STOPWORDS}
+
+
+def _score_role_match(role: str, content: str, cp: dict | None = None) -> tuple[float, str]:
+    """Score how well the role matches the user's target roles. Returns (0-10, reason)."""
+    cp = cp if cp is not None else get_career_profile()
     if not role:
         return 3.0, "no role extracted"
 
     role_lower = role.lower()
     content_lower = (content or "").lower()
+    targets = cp.get("target_roles") or []
 
     # Exact target role match
-    for target in TARGET_ROLES:
+    for target in targets:
         if target.lower() in role_lower:
             return 10.0, f"exact match: {target}"
 
-    # Partial matches
+    if cp.get("_legacy"):
+        return _legacy_role_ladder(role_lower, content_lower, role)
+
+    # User-defined aliases (role_keywords)
+    for canon, aliases in (cp.get("role_keywords") or {}).items():
+        if any(a and a in role_lower for a in aliases):
+            return 9.0, f"alias of target role: {canon}"
+
+    # Generic: best token overlap between the job title and any target role.
+    rtoks = _tokens(role)
+    best, best_target = 0.0, ""
+    for target in targets:
+        ttoks = _tokens(target)
+        if not ttoks:
+            continue
+        overlap = len(rtoks & ttoks) / len(ttoks)
+        if overlap > best:
+            best, best_target = overlap, target
+    if best > 0:
+        return round(3.0 + best * 5.0, 1), f"partial match: {best_target} ({int(best * 100)}% of title words)"
+    return 2.0, f"unmatched role: {role[:40]}"
+
+
+def _legacy_role_ladder(role_lower: str, content_lower: str, role: str) -> tuple[float, str]:
+    """Owner-only heuristics kept verbatim so the legacy owner's scores are unchanged."""
     ai_terms = ["ai", "artificial intelligence", "machine learning", "ml", "deep learning"]
     llm_terms = ["llm", "genai", "generative ai", "large language model", "nlp"]
     agent_terms = ["agentic", "agent", "autonomous", "multi-agent"]
@@ -79,17 +115,19 @@ def _score_role_match(role: str, content: str) -> tuple[float, str]:
     return 2.0, f"unmatched role: {role[:40]}"
 
 
-def _score_skill_match(content: str) -> tuple[float, str]:
-    """Score how many resume skills appear in the job content."""
+def _score_skill_match(content: str, cp: dict | None = None) -> tuple[float, str]:
+    """Score how many of the user's skills appear in the job content."""
+    cp = cp if cp is not None else get_career_profile()
     if not content:
         return 3.0, "no content to match"
 
+    skills = cp.get("skills") or {}
     content_lower = content.lower()
-    total_weight = sum(RESUME_SKILLS.values())
+    total_weight = sum(skills.values())
     matched_weight = 0
     matched_skills = []
 
-    for skill, weight in RESUME_SKILLS.items():
+    for skill, weight in skills.items():
         if skill.lower() in content_lower:
             matched_weight += weight
             matched_skills.append(skill)
@@ -104,13 +142,21 @@ def _score_skill_match(content: str) -> tuple[float, str]:
     return round(score, 1), f"{len(matched_skills)} skills matched ({', '.join(top_3)}{'...' if len(matched_skills) > 3 else ''})"
 
 
-def _score_domain_relevance(domain_relevance: str, content: str) -> tuple[float, str]:
-    """Score healthcare/clinical domain alignment."""
+def _score_domain_relevance(domain_relevance: str, content: str, cp: dict | None = None) -> tuple[float, str]:
+    """Score alignment with the user's target industries/domains."""
+    cp = cp if cp is not None else get_career_profile()
+    keywords = [k.lower() for k in (cp.get("domain_keywords") or [])] or \
+               [d.lower() for d in (cp.get("domains") or [])]
+    label = "/".join(cp.get("domains") or []) or "target industry"
+    if not keywords:
+        # No industry preference: neutral, never penalise.
+        return 5.0, "no target industries set (neutral)"
+
     if domain_relevance == "High":
-        return 10.0, "high domain relevance (healthcare/clinical)"
+        return 10.0, f"high domain relevance ({label})"
 
     content_lower = (content or "").lower()
-    domain_hits = sum(1 for kw in DOMAIN_KEYWORDS if kw in content_lower)
+    domain_hits = sum(1 for kw in keywords if kw in content_lower)
 
     if domain_hits >= 5 or domain_relevance == "High":
         return 10.0, f"strong domain signals ({domain_hits} keywords)"
@@ -119,11 +165,15 @@ def _score_domain_relevance(domain_relevance: str, content: str) -> tuple[float,
     elif domain_hits >= 1:
         return 4.0, f"weak domain signals ({domain_hits} keywords)"
     else:
-        return 2.0, "no healthcare/clinical domain signals"
+        return 2.0, f"no {label} domain signals"
 
 
-def _score_experience_fit(experience: str, content: str) -> tuple[float, str]:
-    """Score whether the experience requirement fits 2 years."""
+def _score_experience_fit(experience: str, content: str, cp: dict | None = None) -> tuple[float, str]:
+    """Score whether the experience requirement fits the user's years of experience."""
+    cp = cp if cp is not None else get_career_profile()
+    candidate_years = cp.get("years_experience")
+    if candidate_years in (None, ""):
+        return 6.0, "your years of experience not set (neutral)"
     if not experience:
         # Try to extract from content
         content_lower = (content or "").lower()
@@ -152,8 +202,6 @@ def _score_experience_fit(experience: str, content: str) -> tuple[float, str]:
                 max_yr = min_yr + 2
             else:
                 return 6.0, "experience format unclear"
-
-    candidate_years = get_profile().get("experience_years", 2)
 
     # Sweet spot: candidate years within the range
     if min_yr <= candidate_years <= max_yr:
@@ -217,8 +265,34 @@ def _score_quality_signals(content: str) -> tuple[float, str]:
     return round(max(0, min(10, score)), 1), "; ".join(signals) if signals else "neutral quality"
 
 
-def _score_location_fit(location: str, content: str) -> tuple[float, str]:
-    """Score location/remote compatibility."""
+_REMOTE_WORDS = ["remote", "worldwide", "anywhere", "global", "work from home"]
+
+
+def _score_location_fit(location: str, content: str, cp: dict | None = None) -> tuple[float, str]:
+    """Score location/remote compatibility against the user's preferences."""
+    cp = cp if cp is not None else get_career_profile()
+    if cp.get("_legacy"):
+        return _legacy_location_ladder(location, content)
+    text = f"{location or ''} {content or ''}".lower()
+    pref = cp.get("remote_pref") or ""
+    locs = [l.lower() for l in (cp.get("locations") or []) if l]
+    is_remote = any(w in text for w in _REMOTE_WORDS)
+
+    if is_remote and pref != "onsite":
+        return 10.0, "remote-friendly"
+    if any(l in text for l in locs):
+        return 9.0, "in one of your locations"
+    if is_remote:
+        return 6.0, "remote (you prefer onsite)"
+    if any(w in text for w in ["hybrid", "flexible"]):
+        return 6.0 if pref != "remote" else 4.0, "hybrid"
+    if any(w in text for w in ["onsite", "on-site", "in-office"]):
+        return 2.0 if pref == "remote" else 4.0, "onsite outside your locations"
+    return 5.0, "location unclear"
+
+
+def _legacy_location_ladder(location: str, content: str) -> tuple[float, str]:
+    """Owner-only ladder (India-first), kept so the legacy owner's scores are unchanged."""
     text = f"{location or ''} {content or ''}".lower()
 
     if any(w in text for w in ["remote", "worldwide", "anywhere", "global", "work from home"]):
@@ -250,8 +324,12 @@ def score_job(
     experience: str = "",
     domain_relevance: str = "",
     fit_score: float = None,
+    career: dict | None = None,
 ) -> dict:
-    """Score a job across 6 dimensions and return verdict.
+    """Score a job across 6 dimensions against the user's career profile.
+
+    If the career profile is incomplete, returns smart_score=None,
+    verdict="NEEDS_SETUP", profile_complete=False and the missing fields.
 
     Returns:
         {
@@ -261,13 +339,27 @@ def score_job(
             "scored_at": str (ISO timestamp),
         }
     """
+    cp = career if career is not None else get_career_profile()
+    completeness = career_completeness(cp)
+    if not completeness["profile_complete"]:
+        return {
+            "smart_score": None,
+            "verdict": NEEDS_SETUP,
+            "status": "unscored",
+            "profile_complete": False,
+            "missing": completeness["missing"],
+            "message": "Complete your career profile to enable scoring",
+            "breakdown": {},
+            "scored_at": datetime.now().isoformat(),
+        }
+
     dimensions = {
-        "role_match":       _score_role_match(role, content),
-        "skill_match":      _score_skill_match(content),
-        "domain_relevance": _score_domain_relevance(domain_relevance, content),
-        "experience_fit":   _score_experience_fit(experience, content),
+        "role_match":       _score_role_match(role, content, cp),
+        "skill_match":      _score_skill_match(content, cp),
+        "domain_relevance": _score_domain_relevance(domain_relevance, content, cp),
+        "experience_fit":   _score_experience_fit(experience, content, cp),
         "quality_signals":  _score_quality_signals(content),
-        "location_fit":     _score_location_fit(location, content),
+        "location_fit":     _score_location_fit(location, content, cp),
     }
 
     weighted_score = sum(
@@ -296,12 +388,14 @@ def score_job(
             for dim in WEIGHTS
         },
         "scored_at": datetime.now().isoformat(),
+        "profile_complete": True,
     }
 
 
 # ─── Database Integration ───────────────────────────────────────────────────
 
-def score_and_update(conn: sqlite3.Connection, post_id: int, batch: bool = False) -> dict:
+def score_and_update(conn: sqlite3.Connection, post_id: int, batch: bool = False,
+                     career: dict | None = None) -> dict:
     """Score a post and update its smart_score in the database.
     When batch=True, skips the commit (caller is responsible for committing)."""
     row = conn.execute(
@@ -326,7 +420,11 @@ def score_and_update(conn: sqlite3.Connection, post_id: int, batch: bool = False
         experience=row.get("experience", ""),
         domain_relevance=row.get("domain_relevance", ""),
         fit_score=row.get("fit_score"),
+        career=career,
     )
+    if result["smart_score"] is None:
+        result["post_id"] = post_id
+        return result
 
     # Update smart_score in DB
     try:
@@ -364,6 +462,15 @@ def score_all_unscored(conn: sqlite3.Connection, limit: int = 500) -> dict:
     except sqlite3.OperationalError:
         pass  # Already exists
 
+    cp = get_career_profile()
+    completeness = career_completeness(cp)
+    if not completeness["profile_complete"]:
+        return {
+            "scored": 0, "verdicts": {"APPLY": 0, "CONSIDER": 0, "SKIP": 0},
+            "profile_complete": False, "missing": completeness["missing"],
+            "message": "Career profile incomplete — set " + ", ".join(completeness["missing"]) + " to enable scoring",
+        }
+
     rows = conn.execute(
         """SELECT p.id FROM posts p
            WHERE p.is_hiring = 1
@@ -377,8 +484,8 @@ def score_all_unscored(conn: sqlite3.Connection, limit: int = 500) -> dict:
     verdicts = {"APPLY": 0, "CONSIDER": 0, "SKIP": 0}
 
     for row in rows:
-        result = score_and_update(conn, row["id"], batch=True)
-        if "error" not in result:
+        result = score_and_update(conn, row["id"], batch=True, career=cp)
+        if "error" not in result and result.get("verdict") in verdicts:
             scored += 1
             verdicts[result["verdict"]] += 1
 
@@ -387,6 +494,7 @@ def score_all_unscored(conn: sqlite3.Connection, limit: int = 500) -> dict:
     return {
         "scored": scored,
         "verdicts": verdicts,
+        "profile_complete": True,
         "message": f"Scored {scored} posts: {verdicts['APPLY']} APPLY, {verdicts['CONSIDER']} CONSIDER, {verdicts['SKIP']} SKIP",
     }
 

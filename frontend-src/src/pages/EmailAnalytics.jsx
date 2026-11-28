@@ -44,7 +44,7 @@ function FunnelBar({ label, value, max, color }) {
 const URGENCY_CONFIG = {
   OVERDUE: { label: "OVERDUE", bg: "bg-danger-bg", color: "text-danger", border: "border-danger" },
   URGENT: { label: "URGENT", bg: "bg-warning-bg", color: "text-warning", border: "border-warning" },
-  WAITING: { label: "WAITING", bg: "bg-[#fef9c3]", color: "text-yellow-600", border: "border-yellow-400" },
+  WAITING: { label: "WAITING", bg: "bg-warning-bg", color: "text-yellow-600", border: "border-yellow-400" },
   COLD: { label: "COLD", bg: "bg-bg-tertiary", color: "text-fg-muted", border: "border-border" },
 };
 
@@ -137,7 +137,7 @@ function FollowUpTab() {
             }
           }}
           disabled={overdueCount === 0}
-          className="flex items-center gap-1.5 px-4 py-2 bg-accent hover:bg-accent/90 text-white text-xs font-medium rounded-lg transition-colors disabled:opacity-40"
+          className="flex items-center gap-1.5 px-4 py-2 bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium rounded-lg transition-colors disabled:opacity-40"
         >
           <Send size={13} />
           Send All Overdue
@@ -165,7 +165,7 @@ function FollowUpTab() {
         {[
           { label: "Overdue", value: summary.overdue, bg: "bg-danger-bg", color: "text-danger", icon: AlertCircle },
           { label: "Urgent", value: summary.urgent, bg: "bg-warning-bg", color: "text-warning", icon: AlertTriangle },
-          { label: "Waiting", value: summary.waiting, bg: "bg-[#fef9c3]", color: "text-yellow-600", icon: Clock },
+          { label: "Waiting", value: summary.waiting, bg: "bg-warning-bg", color: "text-yellow-600", icon: Clock },
           { label: "Cold", value: summary.cold, bg: "bg-bg-tertiary", color: "text-fg-muted", icon: XCircle },
         ].map((s, i) => (
           <div key={i} className={`${s.bg} rounded-lg border border-border px-4 py-3`}>
@@ -280,7 +280,7 @@ function FollowUpTab() {
               <button onClick={async () => {
                 await handleSendFollowup(previewData.outreach_id);
                 setPreviewData(null);
-              }} className="px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-medium hover:bg-accent/90">Send Follow-up</button>
+              }} className="px-3 py-1.5 rounded-lg bg-accent text-on-accent text-xs font-medium hover:bg-accent-hover">Send Follow-up</button>
             </div>
           </div>
         </div>
@@ -517,7 +517,7 @@ export default function EmailAnalytics() {
                 }
               }}
               disabled={checking}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-accent hover:bg-accent/90 text-white text-sm font-medium transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-accent hover:bg-accent-hover text-on-accent text-sm font-medium transition-colors disabled:opacity-50"
             >
               {checking ? <Loader2 size={14} className="animate-spin" /> : <Inbox size={14} />}
               {checking ? "Checking..." : "Check Replies"}

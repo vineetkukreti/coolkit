@@ -55,7 +55,7 @@ function EmailCard({ email, onHandled }) {
       <div className="flex gap-2 pt-1">
         {email.type !== 'confirmation' && (
           <button onClick={makeDraft} disabled={drafting}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-medium disabled:opacity-50">
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-on-accent text-xs font-medium disabled:opacity-50">
             {drafting ? <Loader2 size={12} className="animate-spin" /> : <Reply size={12} />} Draft reply
           </button>
         )}
@@ -135,19 +135,19 @@ export default function JobInbox() {
           <p className="text-sm text-fg-muted mt-1">Job emails from Gmail, sorted and matched to your applications.</p>
         </div>
         <button onClick={scan} disabled={scanning}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium disabled:opacity-50">
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-on-accent text-sm font-medium disabled:opacity-50">
           {scanning ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} {scanning ? 'Scanning…' : 'Check Gmail'}
         </button>
       </div>
 
       <div className="flex flex-wrap gap-2 mb-4">
         <button onClick={() => setFilter('')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium ${!filter ? 'bg-accent text-white' : 'bg-bg-secondary text-fg-muted'}`}>
+          className={`px-3 py-1.5 rounded-lg text-xs font-medium ${!filter ? 'bg-accent text-on-accent' : 'bg-bg-secondary text-fg-muted'}`}>
           All ({emails?.length || 0})
         </button>
         {TYPES.map((t) => (
           <button key={t.key} onClick={() => setFilter(t.key)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium ${filter === t.key ? 'bg-accent text-white' : 'bg-bg-secondary text-fg-muted'}`}>
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium ${filter === t.key ? 'bg-accent text-on-accent' : 'bg-bg-secondary text-fg-muted'}`}>
             {t.label} ({counts[t.key]})
           </button>
         ))}

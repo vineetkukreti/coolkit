@@ -1,50 +1,81 @@
 @import "tailwindcss";
+@import "./styles/tokens.css";
 
-@theme {
-  --color-bg-primary: #0A0A0A;
-  --color-bg-secondary: #1A1A1A;
-  --color-bg-tertiary: #252525;
-  --color-fg-primary: #FFFFFF;
-  --color-fg-secondary: #A1A1AA;
-  --color-fg-muted: #71717A;
-  --color-fg-inverse: #0A0A0A;
-  --color-accent: #A855F7;
-  --color-accent-dim: #7C3AED;
-  --color-accent-bg: rgba(168, 85, 247, 0.1);
-  --color-success: #22C55E;
-  --color-success-bg: rgba(34, 197, 94, 0.1);
-  --color-warning: #F59E0B;
-  --color-warning-bg: rgba(245, 158, 11, 0.1);
-  --color-danger: #EF4444;
-  --color-danger-bg: rgba(239, 68, 68, 0.1);
-  --color-info: #3B82F6;
-  --color-info-bg: rgba(59, 130, 246, 0.1);
-  --color-border: #2A2A2A;
-  --color-border-light: #333333;
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-mono: 'Geist Mono', 'JetBrains Mono', 'Fira Code', monospace;
+/* Ledger tokens mapped to Tailwind utilities. `inline` makes utilities resolve
+   var() at use time so [data-theme] switching works. See DESIGN_SYSTEM.md §7. */
+@theme inline {
+  /* Ledger names */
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-tertiary: var(--text-tertiary);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-subtle: var(--accent-subtle);
+  --color-on-accent: var(--on-accent);
+  --color-success: var(--success);     --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);     --color-warning-bg: var(--warning-bg);
+  --color-danger: var(--danger);       --color-danger-bg: var(--danger-bg);
+  --color-info: var(--info);           --color-info-bg: var(--info-bg);
+  --color-interview: var(--interview); --color-interview-bg: var(--interview-bg);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-stage-saved: var(--stage-saved);
+  --color-stage-applied: var(--stage-applied);
+  --color-stage-screening: var(--stage-screening);
+  --color-stage-interview: var(--stage-interview);
+  --color-stage-offer: var(--stage-offer);
+  --color-stage-closed: var(--stage-closed);
+
+  /* Legacy aliases: old utilities pick up Ledger automatically */
+  --color-bg-primary: var(--bg);
+  --color-bg-secondary: var(--surface);
+  --color-bg-tertiary: var(--surface-2);
+  --color-fg-primary: var(--text-primary);
+  --color-fg-secondary: var(--text-secondary);
+  --color-fg-muted: var(--text-tertiary);
+  --color-fg-inverse: var(--on-accent);
+  --color-accent-dim: var(--accent-hover);
+  --color-accent-bg: var(--accent-subtle);
+  --color-border-light: var(--border);
+
+  --font-sans: var(--font-family-sans);
+  --font-mono: var(--font-family-mono);
+  --radius-sm: var(--radius-badge);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-card);
+  --radius-xl: var(--radius-modal);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
 }
 
 body {
-  background-color: var(--color-bg-primary);
-  color: var(--color-fg-primary);
-  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--text-primary);
+  font-family: var(--font-family-sans);
+  font-size: var(--text-body);
+  line-height: var(--lh-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   margin: 0;
 }
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: var(--color-bg-primary);
-}
-::-webkit-scrollbar-thumb {
-  background: var(--color-border-light);
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--color-fg-muted);
+/* Every number is tabular (DESIGN_SYSTEM.md §3). Applied globally so counts,
+   scores and dates align without per-component classes. */
+html { font-variant-numeric: tabular-nums; }
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-tertiary); }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse, .animate-spin { animation: none; }
 }

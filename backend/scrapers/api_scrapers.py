@@ -24,6 +24,8 @@ from post_parser import (
     is_good_fit,
 )
 
+from services.search_queries import role_search_terms, role_title_keywords, remoteok_tags
+
 console = Console()
 
 # ─── Freshness filter — skip jobs older than this ────────────────────────────
@@ -154,6 +156,7 @@ def scrape_remoteok(page, conn, max_posts: int = 100, on_event=None) -> list[dic
         "ai", "machine-learning", "python", "data-science",
         "nlp", "deep-learning", "engineer",
     ]
+    search_tags = remoteok_tags(legacy_default=search_tags)  # per-user
 
     for si, tag in enumerate(search_tags):
         if len(all_posts) >= max_posts:
@@ -224,6 +227,7 @@ def scrape_himalayas(page, conn, max_posts: int = 100, on_event=None) -> list[di
         "NLP Engineer", "Deep Learning", "Python Engineer",
         "GenAI", "LLM",
     ]
+    search_terms = role_search_terms(legacy_default=search_terms)  # per-user
 
     for si, term in enumerate(search_terms):
         if len(all_posts) >= max_posts:
@@ -587,6 +591,7 @@ def scrape_greenhouse(page, conn, max_posts: int = 100, on_event=None) -> list[d
         # Filter for AI/ML roles only
         ai_keywords = {"ai", "ml", "machine learning", "data scien", "nlp", "deep learning",
                         "llm", "genai", "generative", "computer vision", "python", "engineer"}
+        ai_keywords = role_title_keywords(legacy_default=ai_keywords)  # per-user
         matched = []
         for job in jobs:
             title_lower = job.get("title", "").lower()
@@ -646,6 +651,7 @@ def scrape_lever(page, conn, max_posts: int = 100, on_event=None) -> list[dict]:
 
         ai_keywords = {"ai", "ml", "machine learning", "data scien", "nlp", "deep learning",
                         "llm", "genai", "generative", "computer vision", "python", "engineer"}
+        ai_keywords = role_title_keywords(legacy_default=ai_keywords)  # per-user
         matched = []
         for job in jobs:
             title_lower = job.get("text", "").lower()
@@ -713,6 +719,7 @@ def scrape_ashby(page, conn, max_posts: int = 100, on_event=None) -> list[dict]:
 
         ai_keywords = {"ai", "ml", "machine learning", "data scien", "nlp", "deep learning",
                         "llm", "genai", "generative", "computer vision", "python", "engineer"}
+        ai_keywords = role_title_keywords(legacy_default=ai_keywords)  # per-user
         matched = [j for j in jobs if any(kw in j.get("title", "").lower() for kw in ai_keywords)]
 
         if matched:
@@ -758,6 +765,7 @@ def scrape_jobspy(page, conn, max_posts: int = 100, on_event=None) -> list[dict]
         "GenAI Engineer",
         "LLM Engineer",
     ]
+    search_terms = role_search_terms(legacy_default=search_terms)  # per-user
 
     emit({"type": "info", "message": "Starting JobSpy multi-platform scraper..."})
 

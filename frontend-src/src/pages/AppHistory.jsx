@@ -281,7 +281,7 @@ export default function AppHistory() {
             </div>
             <button
               onClick={() => navigate('/find?tab=search')}
-              className="flex items-center gap-2 px-4 py-2 bg-accent hover:bg-accent/90 text-white text-sm font-medium rounded-xl transition-colors"
+              className="flex items-center gap-2 px-4 py-2 bg-accent hover:bg-accent-hover text-on-accent text-sm font-medium rounded-xl transition-colors"
             >
               <Search size={14} />
               Search Jobs

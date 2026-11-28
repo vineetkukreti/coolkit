@@ -178,7 +178,7 @@ export default function LeadDetail() {
 
             {/* Add Note button */}
             <button onClick={() => document.getElementById("note-input")?.focus()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-accent text-fg-inverse text-xs font-semibold hover:bg-accent/90 transition-colors">
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-accent text-fg-inverse text-xs font-semibold hover:bg-accent-hover transition-colors">
               <Plus size={13} /> Add Note
             </button>
           </div>
@@ -251,7 +251,7 @@ export default function LeadDetail() {
                   className="flex-1 bg-bg-tertiary border border-border text-fg-primary text-xs rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-accent placeholder:text-fg-muted"
                 />
                 <button onClick={handleAddNote} disabled={addingNote || !noteText.trim()}
-                  className="px-2.5 py-2 rounded-lg bg-accent text-fg-inverse text-xs disabled:opacity-50 hover:bg-accent/90">
+                  className="px-2.5 py-2 rounded-lg bg-accent text-fg-inverse text-xs disabled:opacity-50 hover:bg-accent-hover">
                   <Plus size={13} />
                 </button>
               </div>

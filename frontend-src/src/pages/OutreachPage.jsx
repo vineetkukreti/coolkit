@@ -1,4 +1,4 @@
-import { Mail, HeartPulse, ClipboardPaste } from 'lucide-react'
+import { Mail, Building2, ClipboardPaste } from 'lucide-react'
 import PageTabs, { useTabState } from '../components/PageTabs'
 import EmailOutreach from './EmailOutreach'
 import StartupLeads from './StartupLeads'
@@ -6,7 +6,7 @@ import PasteOutreach from './PasteOutreach'
 
 const TABS = [
   { key: 'email', label: 'Email Campaigns', icon: Mail },
-  { key: 'leads', label: 'Startup Leads', icon: HeartPulse },
+  { key: 'leads', label: 'Company Leads', icon: Building2 },
   { key: 'paste', label: 'Paste & Send', icon: ClipboardPaste },
 ]
 
