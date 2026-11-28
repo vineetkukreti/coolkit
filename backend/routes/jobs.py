@@ -134,6 +134,9 @@ def scrape_wellfound(keywords: str, location: str, max_jobs: int) -> list[dict]:
 @router.post("/api/search")
 def search_jobs(req: SearchRequest):
     cp = get_career_profile()
+    req.keywords = (req.keywords or "").strip()
+    req.location = (req.location or "").strip()
+    defaulted = []
     if not req.keywords:
         roles = cp.get("target_roles") or []
         if not roles:
@@ -144,8 +147,10 @@ def search_jobs(req: SearchRequest):
                 "profile_complete": False, "missing": c["missing"]})
         domains = cp.get("domains") or []
         req.keywords = f"{roles[0]} {domains[0]}" if domains else roles[0]
-    if not req.location:
-        req.location = (cp.get("locations") or [""])[0]
+        defaulted.append("keywords")
+    if not req.location and cp.get("locations"):
+        req.location = cp["locations"][0]
+        defaulted.append("location")
     all_jobs = []
     if "linkedin" in req.platforms:
         all_jobs.extend(scrape_linkedin(req.keywords, req.location, req.max_jobs))
@@ -161,7 +166,8 @@ def search_jobs(req: SearchRequest):
             seen.add(key)
             unique.append(job)
     unique.sort(key=lambda j: j.get("match_score", 0), reverse=True)
-    return {"jobs": unique, "total": len(unique)}
+    return {"jobs": unique, "total": len(unique), "keywords": req.keywords, "location": req.location,
+            "defaulted_from_profile": bool(defaulted), "defaulted_fields": defaulted}
 
 
 @router.post("/api/apply")

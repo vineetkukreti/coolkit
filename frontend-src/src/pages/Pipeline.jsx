@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useToast } from "../components/Toast";
+import PageHeader from "../components/ui/PageHeader";
 import { Skeleton, EmptyState, ErrorState } from "../components/ui/States";
 import { StageBadge as UIStageBadge, StageDot } from "../components/ui/Badge";
 import Button, { FOCUS_RING } from "../components/ui/Button";
@@ -374,14 +375,11 @@ export default function Pipeline() {
     <div className="min-h-screen bg-bg text-text-primary">
       <div className="max-w-screen-xl mx-auto px-6 py-8">
         {/* Header */}
-        <div className="flex items-start justify-between mb-6">
-          <div>
-            <div>
-              <h1 className="text-2xl font-semibold tracking-[-0.015em] text-text-primary">Pipeline</h1>
-              <p className="text-sm text-fg-secondary mt-0.5">Track every application from first contact to final outcome.</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
+        <PageHeader
+          className="!px-0 !pt-0 mb-6"
+          title="Pipeline"
+          purpose="Every job you saved or applied to, from saved to offer."
+          actions={<>
             <Button icon={RefreshCw} loading={syncing} onClick={handleSync}>
               {syncing ? "Syncing…" : "Sync emails"}
             </Button>
@@ -396,8 +394,8 @@ export default function Pipeline() {
                 <List size={13} /> List
               </button>
             </div>
-          </div>
-        </div>
+          </>}
+        />
 
         {/* Search */}
         <div className="relative mb-4">
@@ -451,9 +449,10 @@ export default function Pipeline() {
         ) : leads.length === 0 ? (
           <EmptyState
             icon={GitBranch}
-            title="No applications in your pipeline yet"
-            description='Sync your sent emails to import them, or save a job from Discover.'
-            action={{ label: syncing ? 'Syncing…' : 'Sync now', icon: RefreshCw, onClick: handleSync, disabled: syncing }}
+            title="Your pipeline is empty"
+            description="Save jobs from Discover and they'll appear here. Already applied or emailed people? Sync your sent emails to bring them in."
+            action={{ label: 'Find jobs', to: '/find', icon: Search, primary: true }}
+            secondaryAction={{ label: syncing ? 'Syncing…' : 'Sync sent emails', icon: RefreshCw, onClick: handleSync, disabled: syncing }}
           />
         ) : view === "board" ? (
           /* Kanban Board */

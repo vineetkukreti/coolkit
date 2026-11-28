@@ -90,7 +90,6 @@ function UserMenu({ user, onLogout }) {
   const triggerRef = useRef(null)
   const { pathname } = useLocation()
 
-  useEffect(() => { setOpen(false) }, [pathname])
   useEffect(() => {
     if (!open) return
     const onDown = (e) => { if (!rootRef.current?.contains(e.target)) setOpen(false) }
@@ -111,10 +110,10 @@ function UserMenu({ user, onLogout }) {
           id="user-menu"
           className="absolute bottom-full left-0 right-0 mb-2 p-1.5 bg-surface border border-border rounded-lg shadow-md z-20"
         >
-          <NavLink to="/settings" className={MENU_ITEM}>
+          <NavLink to="/settings" onClick={() => setOpen(false)} className={MENU_ITEM}>
             <SettingsIcon size={16} aria-hidden="true" /> Settings
           </NavLink>
-          <NavLink to="/agents" className={MENU_ITEM}>
+          <NavLink to="/agents" onClick={() => setOpen(false)} className={MENU_ITEM}>
             <Bot size={16} aria-hidden="true" /> Agent hub
           </NavLink>
 

@@ -52,18 +52,41 @@ def _pdf_text(path: Path) -> str:
     return ""
 
 
-def _resume_text() -> tuple[str, str]:
-    """(text, error) for the current user's uploaded resume."""
+def _resume_text() -> tuple[str, str, str]:
+    """(text, error_code, error_message) for the current user's uploaded resume."""
     path = us.get_profile().get("resume_path") or ""
     if not path:
-        return "", "No resume uploaded. Upload one in Settings or pass resume_text."
+        return "", "resume_missing", "No resume uploaded. Upload one in Settings or pass resume_text."
     p = Path(path)
     if not p.exists():
-        return "", "Uploaded resume file not found. Please re-upload."
-    text = _pdf_text(p) if p.suffix.lower() == ".pdf" else p.read_text("utf-8", "ignore")
+        return "", "resume_missing", "Uploaded resume file not found. Please re-upload."
+    try:
+        text = _pdf_text(p) if p.suffix.lower() == ".pdf" else p.read_text("utf-8", "ignore")
+    except Exception:  # noqa: BLE001 — corrupt PDF, pdftotext crash, etc.
+        text = ""
     if not text.strip():
-        return "", "Could not extract text from the resume (scanned PDF?). Paste the text instead."
-    return text, ""
+        return "", "resume_unreadable", ("Could not extract text from the resume (scanned or image-only PDF?). "
+                                         "Paste the text instead.")
+    return text, "", ""
+
+
+def ai_configured() -> bool:
+    """True if the current user can reach a cloud LLM (own key, or the legacy owner's .env)."""
+    return us.is_legacy_owner() or bool(us.get_ai_key("gemini") or us.get_ai_key("nvidia"))
+
+
+AI_NOT_CONFIGURED_MESSAGE = "No AI model is set up. Add an AI key in Settings › AI models."
+
+
+def _heuristic_result(text: str, **extra) -> dict | None:
+    from services.resume_heuristics import extract_suggestions
+    raw = extract_suggestions(text)
+    clean, errors = us.validate_career_profile(raw)
+    if not clean:
+        return None
+    return {"status": "ok", "method": "heuristic",
+            "message": "Suggested from keywords in your resume (no AI). Review and edit, then save.",
+            "suggestions": clean, "dropped": errors, "latency_ms": 0, "saved": False, **extra}
 
 
 _PROMPT = """You help a job seeker set up their job-search profile. Read the resume below and
@@ -106,25 +129,43 @@ def _parse_json(raw: str) -> dict | None:
 
 
 def suggest_from_resume(resume_text: str | None = None, llm=None) -> dict:
-    """Ask the LLM for career-profile suggestions. Nothing is saved."""
+    """Career-profile suggestions from the resume. Nothing is saved.
+
+    Uses the LLM when one is configured; otherwise (or if the provider fails)
+    falls back to keyword heuristics and returns `method: "heuristic"`.
+    Errors carry a `code`: resume_missing | resume_unreadable | ai_not_configured
+    | ai_provider_error | ai_bad_response.
+    """
     text = (resume_text or "").strip()
     if not text:
-        text, err = _resume_text()
+        text, code, err = _resume_text()
         if err:
-            return {"status": "error", "message": err}
+            return {"status": "error", "code": code, "message": err}
+
+    if llm is None and not ai_configured():
+        res = _heuristic_result(text, ai_configured=False, notice=AI_NOT_CONFIGURED_MESSAGE)
+        if res:
+            return res
+        return {"status": "error", "code": "ai_not_configured",
+                "message": AI_NOT_CONFIGURED_MESSAGE + " We couldn't pick out roles or skills from "
+                           "your resume without it — fill the profile in manually."}
     if llm is None:
         from llm.client import call_cloud_llm as llm  # NVIDIA → Gemini fallback
 
     started = time.monotonic()
     try:
         raw = llm(_PROMPT + text[:MAX_RESUME_CHARS], max_tokens=1200, temperature=0.2)
-    except Exception as e:  # provider errors, missing keys
-        return {"status": "error", "message": f"AI provider error: {str(e)[:200]}"}
+    except Exception as e:  # provider errors, invalid/expired keys
+        msg = f"AI provider error: {str(e)[:200]}"
+        res = _heuristic_result(text, ai_configured=True, notice=msg)
+        if res:
+            return res
+        return {"status": "error", "code": "ai_provider_error", "message": msg}
     latency_ms = int((time.monotonic() - started) * 1000)
 
     data = _parse_json(raw)
     if data is None:
-        return {"status": "error", "message": "Could not parse AI response. Try again."}
+        return {"status": "error", "code": "ai_bad_response", "message": "Could not parse AI response. Try again."}
 
     employer = data.pop("current_employer", "") or ""
     allowed = {k: v for k, v in data.items() if k in us.CAREER_FIELDS}
@@ -139,6 +180,6 @@ def suggest_from_resume(resume_text: str | None = None, llm=None) -> dict:
         Console().print(f"  [dim]career suggest: {len(clean)} fields, {latency_ms}ms[/]")
     except Exception:
         pass
-    return {"status": "ok", "message": "Review these suggestions, then save.",
+    return {"status": "ok", "method": "llm", "message": "Review these suggestions, then save.",
             "suggestions": clean, "dropped": errors, "latency_ms": latency_ms,
             "saved": False}

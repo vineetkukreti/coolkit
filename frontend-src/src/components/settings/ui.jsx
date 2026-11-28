@@ -1,13 +1,18 @@
 import { useEffect, useId, useState } from 'react'
 import { CheckCircle2, AlertCircle, Loader2, X, KeyRound, Send, Trash2 } from 'lucide-react'
 
-// Shared settings primitives. Tokens follow designs/coolkit_screen.pen.
-export const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2'
-export const INPUT =
-  'w-full bg-surface-2 border rounded-lg text-text-primary text-sm px-3 py-2 placeholder:text-text-tertiary focus:outline-none focus:border-accent transition-colors'
-export const BTN_PRIMARY = `inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-accent hover:bg-accent-hover text-on-accent text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS}`
-export const BTN_SECONDARY = `inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-surface-2 border border-border text-text-primary text-sm font-medium hover:bg-border disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS}`
-export const BTN_DANGER = `inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-danger text-sm font-medium hover:bg-danger/10 disabled:opacity-50 ${FOCUS}`
+import { buttonClass, FOCUS_RING } from '../ui/Button'
+import { FIELD_CLASS } from '../ui/Input'
+import UICard from '../ui/Card'
+import Badge from '../ui/Badge'
+
+// Settings helpers, built on the shared Ledger primitives in components/ui/.
+export const FOCUS = FOCUS_RING
+// Callers append their own border colour state; FIELD_CLASS already carries the default border.
+export const INPUT = `${FIELD_CLASS} py-2`
+export const BTN_PRIMARY = buttonClass({ variant: 'primary' })
+export const BTN_SECONDARY = buttonClass({ variant: 'secondary' })
+export const BTN_DANGER = buttonClass({ variant: 'destructive' })
 
 export function SectionHeader({ title, description }) {
   return (
@@ -20,31 +25,25 @@ export function SectionHeader({ title, description }) {
 
 export function Card({ title, icon: Icon, badge, action, children }) {
   return (
-    <section className="bg-surface border border-border rounded-xl">
+    <UICard padded={false}>
       {title && (
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border">
+        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border-subtle">
           <div className="flex items-center gap-2.5 min-w-0">
             {Icon && <Icon size={16} aria-hidden="true" className="text-text-tertiary shrink-0" />}
-            <h3 className="text-sm font-semibold text-text-primary truncate">{title}</h3>
+            <h3 className="text-[15px] leading-[22px] font-semibold text-text-primary truncate">{title}</h3>
           </div>
           <div className="flex items-center gap-2 shrink-0">{badge}{action}</div>
         </div>
       )}
-      <div className="px-5 py-5">{children}</div>
-    </section>
+      <div className="p-5">{children}</div>
+    </UICard>
   )
 }
 
 export function StatusPill({ ok, okText = 'Configured', badText = 'Not set' }) {
-  return ok ? (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-success/15 text-success text-xs font-medium">
-      <CheckCircle2 size={11} aria-hidden="true" /> {okText}
-    </span>
-  ) : (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-warning/15 text-warning text-xs font-medium">
-      <AlertCircle size={11} aria-hidden="true" /> {badText}
-    </span>
-  )
+  return ok
+    ? <Badge tone="success" icon={CheckCircle2}>{okText}</Badge>
+    : <Badge tone="warning" icon={AlertCircle}>{badText}</Badge>
 }
 
 /** Label + control + help/error. `children` is a render fn receiving {id, describedBy, invalid}. */
@@ -53,7 +52,7 @@ export function Field({ label, help, error, required, children, className = '' }
   const helpId = `${id}-help`
   return (
     <div className={className}>
-      <label htmlFor={id} className="block text-xs font-medium text-text-secondary mb-1.5">
+      <label htmlFor={id} className="block text-[13px] font-medium text-text-secondary mb-1.5">
         {label}
         {required && <span className="text-danger ml-0.5" aria-hidden="true">*</span>}
       </label>
@@ -134,10 +133,10 @@ export function ChipsInput({ label, help, value = [], onChange, placeholder = 'T
 
   return (
     <div>
-      <label htmlFor={id} className="block text-xs font-medium text-text-secondary mb-1.5">{label}</label>
-      <div className="flex flex-wrap items-center gap-1.5 p-1.5 min-h-[42px] bg-surface-2 border border-border rounded-lg focus-within:border-accent">
+      <label htmlFor={id} className="block text-[13px] font-medium text-text-secondary mb-1.5">{label}</label>
+      <div className="flex flex-wrap items-center gap-1.5 p-1.5 min-h-9 bg-surface border border-border rounded-md hover:border-text-tertiary focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--focus-ring)]">
         {value.map((v) => (
-          <span key={v} className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-md bg-surface border border-border text-text-secondary text-xs">
+          <span key={v} className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-sm bg-surface-2 text-text-secondary text-xs font-medium">
             {v}
             <button type="button" onClick={() => onChange(value.filter((x) => x !== v))} aria-label={`Remove ${v}`} className={`rounded p-0.5 hover:bg-surface-2 ${FOCUS}`}>
               <X size={12} aria-hidden="true" />
@@ -172,7 +171,7 @@ export function SaveBar({ dirty, saving, onSave, onDiscard, disabled, savedAt })
     ) : null
   }
   return (
-    <div role="region" aria-label="Unsaved changes" className="sticky bottom-4 z-10 mt-6 flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface-2 border border-border shadow-lg">
+    <div role="region" aria-label="Unsaved changes" className="sticky bottom-4 z-10 mt-6 flex items-center justify-between gap-3 px-4 py-3 rounded-lg bg-surface border border-border shadow-md">
       <p className="text-sm text-text-primary">You have unsaved changes</p>
       <div className="flex items-center gap-2">
         <button type="button" onClick={onDiscard} disabled={saving} className={BTN_SECONDARY}>Discard</button>
@@ -206,7 +205,7 @@ export function SecretField({ label, configured, preview, placeholder, onSave, o
   const showInput = editing || !configured
   return (
     <div>
-      <label htmlFor={id} className="block text-xs font-medium text-text-secondary mb-1.5">{label}</label>
+      <label htmlFor={id} className="block text-[13px] font-medium text-text-secondary mb-1.5">{label}</label>
       {!showInput ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-2 border border-border text-sm text-text-primary">
@@ -275,10 +274,10 @@ export function SecretField({ label, configured, preview, placeholder, onSave, o
 
 export function ComingSoon({ title, description, icon: Icon }) {
   return (
-    <div className="bg-surface border border-border rounded-xl px-8 py-14 text-center flex flex-col items-center">
-      {Icon && <Icon size={28} aria-hidden="true" className="text-text-tertiary mb-3" />}
+    <div className="bg-surface border border-[var(--card-border)] shadow-[var(--card-shadow)] rounded-lg px-8 py-14 text-center flex flex-col items-center">
+      {Icon && <Icon size={16} aria-hidden="true" className="text-text-tertiary mb-2" />}
       <p className="text-text-primary font-medium mb-1">{title}</p>
-      <span className="inline-block px-2 py-0.5 rounded-full bg-surface-2 text-text-secondary text-xs font-medium mb-2">Coming soon</span>
+      <Badge className="mb-2">Coming soon</Badge>
       {description && <p className="text-text-secondary text-sm max-w-md">{description}</p>}
     </div>
   )

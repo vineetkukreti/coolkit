@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { User, Target, Plug, Mail, Cpu, Radar, Bell, CreditCard, Shield } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { User, Target, Plug, Mail, Cpu, Radar, Bell, CreditCard, Shield, Bot } from 'lucide-react'
 import { api } from '../lib/api'
 import { Skeleton, ErrorState } from '../components/ui/States'
 import { FOCUS } from '../components/settings/ui'
@@ -25,11 +25,14 @@ const SECTIONS = [
 ]
 // Old ?tab= links keep working.
 const LEGACY = { search: 'preferences', advanced: 'privacy' }
+// Long-form ?section= aliases used by guide links.
+const ALIASES = { 'job-preferences': 'preferences', 'email-sending': 'email', 'ai-models': 'ai' }
 const NEEDS_SETTINGS = new Set(['profile', 'email', 'ai'])
 
 export default function Settings() {
   const [params, setParams] = useSearchParams()
-  const raw = params.get('section') || LEGACY[params.get('tab')] || params.get('tab') || 'profile'
+  const requested = params.get('section') || LEGACY[params.get('tab')] || params.get('tab') || 'profile'
+  const raw = ALIASES[requested] || requested
   const section = SECTIONS.some((s) => s.key === raw) ? raw : 'profile'
 
   const [all, setAll] = useState(null)
@@ -71,7 +74,7 @@ export default function Settings() {
 
   return (
     <div className="min-h-screen bg-bg text-text-primary px-4 md:px-6 py-8 font-sans">
-      <h1 className="text-2xl font-semibold mb-6">Settings</h1>
+      <h1 className="text-2xl font-semibold tracking-[-0.015em] mb-6">Settings</h1>
       <div className="flex flex-col md:flex-row gap-6 md:gap-8">
         <nav aria-label="Settings sections" className="md:w-56 shrink-0">
           <ul className="flex md:flex-col gap-1 overflow-x-auto md:overflow-visible pb-2 md:pb-0 md:sticky md:top-6">
@@ -83,7 +86,7 @@ export default function Settings() {
                     type="button"
                     onClick={() => go(key)}
                     aria-current={active ? 'page' : undefined}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm whitespace-nowrap transition-colors ${FOCUS} ${active ? 'bg-surface-2 text-text-primary font-medium' : 'text-text-secondary hover:text-text-primary hover:bg-surface-2'}`}
+                    className={`w-full flex items-center gap-2.5 h-8 px-2.5 rounded-md text-sm font-medium whitespace-nowrap transition-colors ${FOCUS} ${active ? 'bg-surface-2 text-text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-surface-2'}`}
                   >
                     <Icon size={16} aria-hidden="true" className={active ? 'text-accent' : ''} />
                     {label}
@@ -91,6 +94,12 @@ export default function Settings() {
                 </li>
               )
             })}
+            <li className="shrink-0 md:mt-2 md:pt-2 md:border-t md:border-border-subtle">
+              <Link to="/agents" className={`w-full flex items-center gap-2.5 h-8 px-2.5 rounded-md text-sm font-medium whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-surface-2 ${FOCUS}`}>
+                <Bot size={16} aria-hidden="true" />
+                Agent hub
+              </Link>
+            </li>
           </ul>
         </nav>
         <div className="flex-1 min-w-0 max-w-3xl" key={section}>{body}</div>

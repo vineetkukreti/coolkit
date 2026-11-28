@@ -14,6 +14,9 @@ def _bad(message: str, http_status: int = 400, **extra):
 
 @router.post("/api/resume-builder/scan")
 def api_scan():
+    from browser_guard import browser_allowed, owner_only_response
+    if not browser_allowed():  # scans "linkedin.com/in/me" in the owner's browser session
+        return owner_only_response()
     from services.resume_builder import start_scan
     res = start_scan(current_uid())
     if res["status"] != "ok":

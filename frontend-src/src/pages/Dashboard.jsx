@@ -10,6 +10,11 @@ import { api } from '../lib/api'
 import { useToast } from '../components/Toast'
 import Card from '../components/ui/Card'
 import { EmptyState } from '../components/ui/States'
+import { buttonClass } from '../components/ui/Button'
+import GettingStarted from '../components/today/GettingStarted'
+import { useCapabilities } from '../lib/capabilities'
+import { useJourney } from '../lib/journey'
+import { useAuth } from '../lib/auth'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -206,6 +211,8 @@ function EmailHealthCard({ emailStats }) {
   if (!emailStats) return null
   const { delivered, failed, replied, errors, recent_failures, worker_history } = emailStats
   const total = (delivered || 0) + (failed || 0)
+  // Nothing sent yet: a "0% delivery" card only alarms new users.
+  if (total === 0) return null
   const deliveryPct = total > 0 ? ((delivered || 0) / total * 100).toFixed(0) : 0
 
   return (
@@ -285,6 +292,8 @@ function OverviewTab({
   postsScraped,
   activity,
   browserOnline,
+  browserAutomation,
+  hideEmpty,
 }) {
   const navigate = useNavigate()
 
@@ -298,7 +307,7 @@ function OverviewTab({
   return (
     <div className="space-y-6">
       {/* Stat Cards */}
-      {!hasAnyStats && !loading ? (
+      {!hasAnyStats && !loading ? (hideEmpty ? null :
         <Card padded={false}>
           <EmptyState
             icon={Zap}
@@ -392,8 +401,14 @@ function OverviewTab({
           )}
         </div>
 
-        {/* Right Column */}
-        <div className="flex flex-col gap-4" style={{ width: '340px', minWidth: '280px', flexShrink: 0 }}>
+        {/* Right Column: power-user automation, only for accounts with the local browser */}
+        {browserAutomation && (
+        <details className="group lg:w-[340px] lg:min-w-[280px] shrink-0 self-start">
+          <summary className="flex items-center justify-between gap-2 cursor-pointer list-none rounded-md px-3 h-8 text-sm font-medium text-text-secondary hover:bg-surface-2 hover:text-text-primary focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--focus-outline)] focus-visible:outline-offset-2">
+            Automation
+            <ChevronDown size={16} aria-hidden="true" className="transition-transform group-open:rotate-180" />
+          </summary>
+        <div className="flex flex-col gap-4 mt-3">
 
           {/* Quick Actions */}
           <div className="bg-bg-secondary border border-border rounded-2xl p-5 space-y-4">
@@ -434,6 +449,8 @@ function OverviewTab({
           </div>
 
         </div>
+        </details>
+        )}
       </div>
     </div>
   )
@@ -963,6 +980,12 @@ const TABS = [
 export default function Dashboard() {
   const navigate = useNavigate()
   const { toast } = useToast()
+  const { user } = useAuth()
+  const caps = useCapabilities()
+  const journey = useJourney()
+  const showJourney = !journey.complete && !journey.dismissed
+  // Settings changes (profile, mailbox, AI key) should show up when returning to Today.
+  useEffect(() => { caps.refresh() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [activeTab, setActiveTab] = useState('overview')
 
@@ -1063,6 +1086,7 @@ export default function Dashboard() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const hasAnyStats = (appliedCount ?? 0) > 0 || (postsScraped ?? 0) > 0 || (emailCount ?? 0) > 0
+  const firstName = (userName || user?.name || '').trim().split(/\s+/)[0]
 
   const subtitleByTab = {
     overview: hasAnyStats
@@ -1076,6 +1100,19 @@ export default function Dashboard() {
     <div className="min-h-screen bg-bg-primary p-6 md:p-8 space-y-6">
 
       {/* Header */}
+      {showJourney ? (
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl leading-8 font-semibold tracking-[-0.015em] text-text-primary">
+              {firstName ? `Welcome, ${firstName}` : 'Welcome to coolkit'}
+            </h1>
+            <p className="text-sm text-text-secondary mt-1">Your job search in 6 steps. Today shows what to do next.</p>
+          </div>
+          <button type="button" onClick={() => journey.dismiss(true)} className={buttonClass({ variant: 'ghost' })}>
+            Hide guide
+          </button>
+        </div>
+      ) : (
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-fg-primary">
@@ -1089,16 +1126,30 @@ export default function Dashboard() {
           <p className="text-sm text-fg-muted mt-1">
             {subtitleByTab[activeTab]}
           </p>
+          {journey.dismissed && !journey.complete && (
+            <button
+              type="button"
+              onClick={() => journey.dismiss(false)}
+              className="mt-1 text-[13px] text-text-secondary underline underline-offset-2 hover:text-text-primary rounded-sm focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--focus-outline)] focus-visible:outline-offset-2"
+            >
+              Show guide
+            </button>
+          )}
         </div>
         <button
           onClick={() => navigate('/find?tab=search')}
-          className="flex items-center gap-2 bg-accent hover:bg-accent-hover text-on-accent text-sm font-medium px-4 py-2.5 rounded-xl transition-colors shrink-0"
+          className={buttonClass({ variant: 'primary' })}
         >
-          <Search size={15} />
-          Quick Search
+          <Search size={16} aria-hidden="true" />
+          Find jobs
         </button>
       </div>
+      )}
 
+      {showJourney && <GettingStarted journey={journey} caps={caps} />}
+
+      {/* New users mid-guide see only the guide; the dashboard appears once there's activity. */}
+      {(!showJourney || hasAnyStats || loading) && (<>
       {/* Tab Switcher */}
       <div className="flex items-center gap-1 border-b border-border">
         {TABS.map(({ id, label, Icon }) => {
@@ -1134,6 +1185,8 @@ export default function Dashboard() {
           postsScraped={postsScraped}
           activity={activity}
           browserOnline={browserOnline}
+          browserAutomation={caps.browser_automation}
+          hideEmpty={showJourney}
         />
       )}
 
@@ -1151,6 +1204,7 @@ export default function Dashboard() {
       {activeTab === 'insights' && (
         <OutreachInsightsTab />
       )}
+      </>)}
 
     </div>
   )

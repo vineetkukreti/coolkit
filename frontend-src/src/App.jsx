@@ -6,6 +6,7 @@ import ErrorBoundary from './components/ErrorBoundary'
 import BrowserBar from './components/BrowserBar'
 import { useLinkedInStatus } from './components/ConnectGate'
 import { AuthProvider } from './lib/auth'
+import { CapabilitiesProvider, useCapabilities } from './lib/capabilities'
 import ProtectedRoute from './components/ProtectedRoute'
 import Onboarding, { useOnboardingGate } from './components/Onboarding'
 import Login from './pages/Login'
@@ -32,6 +33,9 @@ function AppShell() {
 
   const isConnected = running && logged_in
   const onboarding = useOnboardingGate()
+  // Browser automation (LinkedIn session, Start browser) only exists for accounts
+  // that run the local browser. Everyone else never sees browser chrome.
+  const { browser_automation: browserAutomation } = useCapabilities()
 
   // Track whether the user was ever connected in this session
   const wasEverConnected = useRef(false)
@@ -95,7 +99,7 @@ function AppShell() {
       <div className="flex-1 flex flex-col overflow-hidden">
 
         {/* Session expired soft banner */}
-        {isSoftExpiry && showSessionBanner && (
+        {browserAutomation && isSoftExpiry && showSessionBanner && (
           <div className="shrink-0 flex items-center gap-3 px-4 py-2.5 bg-warning-bg border-b border-warning/20">
             <AlertTriangle size={15} className="text-warning shrink-0" />
             <span className="flex-1 text-sm text-fg-primary">
@@ -119,7 +123,7 @@ function AppShell() {
           </div>
         )}
 
-        <BrowserBar />
+        {browserAutomation && <BrowserBar />}
 
         <main className="flex-1 overflow-auto">
           <Routes>
@@ -159,7 +163,9 @@ export default function App() {
               path="/*"
               element={
                 <ProtectedRoute>
-                  <AppShell />
+                  <CapabilitiesProvider>
+                    <AppShell />
+                  </CapabilitiesProvider>
                 </ProtectedRoute>
               }
             />

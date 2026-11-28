@@ -8,9 +8,15 @@ import {
   ExternalLink,
   Undo2,
   RefreshCw,
+  Bookmark,
+  Check,
 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { useToast } from "../components/Toast";
+import Button from "../components/ui/Button";
+import { EmptyState, ErrorState } from "../components/ui/States";
+import { SEARCHED_KEY } from "../lib/journey";
 
 const PLATFORMS = ["LinkedIn", "Naukri", "Wellfound"];
 
@@ -78,6 +84,10 @@ function Spinner({ size = 16 }) {
 
 export default function JobSearch() {
   const { toast } = useToast();
+  const [params] = useSearchParams();
+  const autoRan = useRef(false);
+  const [prefillNote, setPrefillNote] = useState("");
+  const [saved, setSaved] = useState(() => new Set());
 
   const [keywords, setKeywords] = useState("");
   const [location, setLocation] = useState("");
@@ -115,9 +125,60 @@ export default function JobSearch() {
     });
   }
 
-  async function handleSearch(e) {
+  // Prefill from the URL (?q=&loc=), else from the career profile. ?auto=1 runs the search once.
+  useEffect(() => {
+    let cancelled = false;
+    const q = params.get("q") || "";
+    const loc = params.get("loc") || "";
+    const auto = params.get("auto") === "1";
+    async function init() {
+      let kw = q;
+      let where = loc;
+      if (!kw && !where) {
+        try {
+          const r = await api.getCareerProfile();
+          kw = r.profile?.target_roles?.[0] || "";
+          where = r.profile?.locations?.[0] || "";
+          if (kw && !cancelled) setPrefillNote("Filled in from your job preferences.");
+        } catch { /* no profile yet: leave blank */ }
+      }
+      if (cancelled) return;
+      if (kw) setKeywords(kw);
+      if (where) setLocation(where);
+      if (auto && kw && !autoRan.current) {
+        autoRan.current = true;
+        runSearch(kw, where);
+      }
+    }
+    init();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.get("q"), params.get("loc"), params.get("auto")]);
+
+  async function handleSave(job) {
+    setRowState(job.url, "save");
+    try {
+      const r = await api.saveJob(job);
+      setSaved((prev) => new Set(prev).add(job.url));
+      toast({
+        type: "success",
+        title: r?.status === "duplicate" ? "Already in your pipeline" : "Saved to pipeline",
+        description: `${job.title} at ${job.company || "Unknown"}`,
+      });
+    } catch (err) {
+      toast({ type: "error", title: "Could not save job", description: err?.message || "Please try again." });
+    } finally {
+      setRowState(job.url, null);
+    }
+  }
+
+  function handleSearch(e) {
     e.preventDefault();
     if (!keywords.trim()) return;
+    runSearch(keywords, location);
+  }
+
+  async function runSearch(kw, where) {
     setLoading(true);
     setSearched(true);
     setSearchError(null);
@@ -125,13 +186,14 @@ export default function JobSearch() {
     setTotal(0);
     try {
       const result = await api.searchJobs({
-        keywords: keywords.trim(),
-        location: location.trim(),
+        keywords: kw.trim(),
+        location: where.trim(),
         platforms: Array.from(activePlatforms),
         max_jobs: Number(maxJobs),
       });
       setJobs(result.jobs || []);
       setTotal(result.total || 0);
+      localStorage.setItem(SEARCHED_KEY, "true");
     } catch (err) {
       setSearchError(err?.message || "Search failed. Please try again.");
       toast({
@@ -241,37 +303,7 @@ export default function JobSearch() {
   const filteredJobs = jobs.filter((j) => activePlatforms.has(j.platform));
 
   return (
-    <div className="min-h-screen bg-bg-primary text-fg-primary font-sans px-6 py-8 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-fg-primary">
-            Job Search
-          </h1>
-          <p className="mt-1 text-fg-secondary text-sm">
-            Search for jobs across platforms and manage your applications.
-          </p>
-        </div>
-        <button
-          onClick={async () => {
-            setLivenessRunning(true);
-            try {
-              const res = await api.livenessScan();
-              toast({ title: `Liveness scan complete`, description: `${res.checked || 0} checked, ${res.active || 0} active`, type: "success" });
-            } catch (e) {
-              toast({ title: "Scan failed", description: e.message, type: "error" });
-            } finally {
-              setLivenessRunning(false);
-            }
-          }}
-          disabled={livenessRunning}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-fg-secondary text-sm hover:text-fg-primary transition-colors disabled:opacity-50"
-        >
-          {livenessRunning ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle size={14} />}
-          {livenessRunning ? "Checking..." : "Check Active"}
-        </button>
-      </div>
-
+    <div className="text-text-primary font-sans px-8 py-6 max-w-7xl">
       {/* Search Form */}
       <form onSubmit={handleSearch} className="mb-4">
         <div className="flex items-center gap-3">
@@ -323,6 +355,7 @@ export default function JobSearch() {
           </div>
 
           {/* Search Button */}
+
           <button
             type="submit"
             disabled={loading}
@@ -358,6 +391,8 @@ export default function JobSearch() {
             ))}
           </div>
         </div>
+        <div className="flex items-center gap-3">
+        {prefillNote && !searched && <span className="text-[13px] text-text-secondary">{prefillNote}</span>}
         {searched && !loading && !searchError && (
           <span className="text-fg-muted text-sm">
             Showing{" "}
@@ -367,6 +402,25 @@ export default function JobSearch() {
             results
           </span>
         )}
+        <button
+          onClick={async () => {
+            setLivenessRunning(true);
+            try {
+              const res = await api.livenessScan();
+              toast({ title: `Liveness scan complete`, description: `${res.checked || 0} checked, ${res.active || 0} active`, type: "success" });
+            } catch (e) {
+              toast({ title: "Scan failed", description: e.message, type: "error" });
+            } finally {
+              setLivenessRunning(false);
+            }
+          }}
+          disabled={livenessRunning}
+          title="Check whether saved job links are still open" className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-border text-text-secondary text-sm hover:text-text-primary hover:bg-surface-2 transition-colors disabled:opacity-40"
+        >
+          {livenessRunning ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle size={14} />}
+          {livenessRunning ? "Checking..." : "Check links still open"}
+        </button>
+        </div>
       </div>
 
       {/* Results Table Card */}
@@ -381,29 +435,29 @@ export default function JobSearch() {
 
         {/* Not yet searched */}
         {!loading && !searched && (
-          <div className="flex flex-col items-center justify-center py-20 text-fg-muted">
-            <Search size={40} className="mb-4 opacity-30" />
-            <p className="text-sm">Enter keywords and search to see results.</p>
-          </div>
+          <EmptyState
+            icon={Search}
+            title="Search for jobs"
+            description="Type a job title and a place, then press Search. Each result gets a match score against your profile. Save the good ones to your pipeline."
+          />
         )}
 
         {/* Error state */}
         {!loading && searched && searchError && (
-          <div className="flex flex-col items-center justify-center py-20 text-fg-muted">
-            <XCircle size={40} className="mb-4 text-danger opacity-70" />
-            <p className="text-sm font-semibold text-danger">Search failed</p>
-            <p className="text-xs text-fg-muted mt-1">{searchError}</p>
-          </div>
+          <ErrorState
+            title="Couldn't search for jobs"
+            description={searchError}
+            onRetry={() => runSearch(keywords, location)}
+          />
         )}
 
         {/* Empty results */}
         {!loading && searched && !searchError && filteredJobs.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-20 text-fg-muted">
-            <Briefcase size={40} className="mb-4 opacity-30" />
-            <p className="text-sm">
-              No jobs found. Try different keywords or filters.
-            </p>
-          </div>
+          <EmptyState
+            icon={Briefcase}
+            title="No jobs found"
+            description="Try a broader job title, a different location, or turn on more platforms."
+          />
         )}
 
         {/* Table */}
@@ -486,33 +540,47 @@ export default function JobSearch() {
                     {/* Actions */}
                     <td className="px-5 py-4">
                       <div className="flex items-center justify-end gap-2">
-                        {/* Open & Apply */}
-                        <button
-                          onClick={() => handleApply(job)}
+                        {/* Save to pipeline: the main per-row action */}
+                        {saved.has(job.url) ? (
+                          <span className="inline-flex items-center gap-1.5 h-7 px-2 text-xs font-medium text-text-secondary">
+                            <Check size={14} aria-hidden="true" /> Saved
+                          </span>
+                        ) : (
+                          <Button
+                            size="sm"
+                            icon={Bookmark}
+                            loading={rowState === "save"}
+                            disabled={isRowBusy}
+                            onClick={() => handleSave(job)}
+                            aria-label={`Save ${job.title} to pipeline`}
+                          >
+                            Save to pipeline
+                          </Button>
+                        )}
+
+                        {/* Open the posting and record it as applied */}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon={ExternalLink}
+                          loading={rowState === "apply"}
                           disabled={isRowBusy}
-                          className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                          onClick={() => handleApply(job)}
+                          title="Opens the job posting in a new tab and marks it as applied"
                         >
-                          {rowState === "apply" ? (
-                            <Spinner size={12} />
-                          ) : (
-                            <ExternalLink size={12} />
-                          )}
-                          Open &amp; Apply
-                        </button>
+                          Open &amp; mark applied
+                        </Button>
 
                         {/* Skip */}
-                        <button
-                          onClick={() => handleSkip(job)}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon={XCircle}
                           disabled={isRowBusy}
-                          className="px-3 py-1.5 border border-border hover:border-fg-muted text-fg-secondary hover:text-fg-primary text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                          onClick={() => handleSkip(job)}
                         >
-                          {rowState === "skip" ? (
-                            <Spinner size={12} />
-                          ) : (
-                            <XCircle size={12} />
-                          )}
                           Skip
-                        </button>
+                        </Button>
                       </div>
                     </td>
                   </tr>

@@ -3175,6 +3175,97 @@ Body (optional): `{ "resume_text": "..." }`
 - `POST /api/search`: `keywords` and `location` now default to `""` and are filled from the profile. If there are no target roles, it returns 400 `{status: "error", profile_complete: false, missing}`.
 - `GET /api/resume-builder/roles`: non-owner users get their own `target_roles` (default = first one).
 
+## New-user access, capabilities and journey
+
+### Shared browser is owner-only
+
+The Playwright browser (`data/browser_profiles/main`) holds the legacy owner's LinkedIn session, so only the legacy owner (`COOLKIT_LEGACY_USER_ID`, default `1`) can drive it. Every other account gets:
+
+403
+```json
+{ "status": "error", "code": "browser_owner_only",
+  "message": "LinkedIn browser automation isn't available on your account yet — use the browser extension or non-LinkedIn sources." }
+```
+
+| Endpoint | Non-owner behaviour |
+|---|---|
+| `POST /api/browser/start` · `/login` · `/check-login` · `/stop` | 403 `browser_owner_only` |
+| `GET /api/browser/status` | 200 `{ "status": "unavailable", "available": false }` (owner: `{available: true, status, running, logged_in}`) |
+| `POST /api/scraper/start` | 403 if any requested source needs the browser (LinkedIn jobs/posts/feed/hashtags, Google, YC, ...); API/HTML-only sources still work |
+| `POST /api/resume-builder/scan` | 403 (reads `linkedin.com/in/me` in the owner's session) |
+| `POST /api/auto-apply/review` | 403 (reviews a LinkedIn Easy Apply submit) |
+| `POST /api/auto-apply/start` | Allowed, but runs without the browser page: email / redirect applies only, never LinkedIn Easy Apply |
+| `POST /api/orchestrator/start` | Allowed; browser scrapers and Easy Apply are skipped for that user |
+
+### GET /api/me/capabilities
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/me/capabilities
+```
+```json
+{ "status": "ok", "browser_automation": false, "mailbox_configured": false,
+  "ai_configured": false, "profile_complete": false, "resume_uploaded": false }
+```
+- `browser_automation`: the user is the legacy owner.
+- `mailbox_configured`: SMTP user and password are set.
+- `ai_configured`: the user has their own Gemini/NVIDIA key, or is the legacy owner.
+- `profile_complete`: same as the career profile's `profile_complete`.
+- `resume_uploaded`: the profile's `resume_path` points to a file that exists.
+
+### GET /api/journey
+
+Progress through the 6-step getting-started journey, read from the user's own DB.
+
+```json
+{ "status": "ok",
+  "steps": [ {"key": "profile", "done": true}, {"key": "find", "done": true},
+             {"key": "save", "done": false}, {"key": "apply", "done": false},
+             {"key": "outreach", "done": false}, {"key": "track", "done": false} ],
+  "next": "save", "completed": 2, "total": 6 }
+```
+| Step | Done when |
+|---|---|
+| `profile` | the career profile is complete |
+| `find` | there is at least 1 row in `posts` or `jobs` |
+| `save` | there is at least 1 `pipeline_leads` row, or an `applications` row with status `pending`/`applied` |
+| `apply` | there is at least 1 `applications` row with status `applied` |
+| `outreach` | there is at least 1 `email_outreach` row with status `sent`/`replied`/`bounced` or a `sent_at` value |
+| `track` | a `pipeline_leads.stage` is past `applied`, or `email_outreach` is `replied`, or `applications.outcome` is set, or a `job_emails` row is matched to an application |
+
+`next` is the first step that isn't done, or `null` when all six are done.
+
+### POST /api/settings/career-profile/suggest-from-resume (updated)
+
+- The response now includes `method`: `"llm"` or `"heuristic"`.
+- If the user has no AI key, the endpoint pulls keywords from the resume (titles, skills, locations, years) without an LLM and returns 200:
+```json
+{ "status": "ok", "method": "heuristic", "ai_configured": false,
+  "notice": "No AI model is set up. Add an AI key in Settings › AI models.",
+  "suggestions": { "target_roles": ["Senior Data Analyst"], "skills": {"sql": 3, "python": 2},
+                   "locations": ["Manchester", "UK"], "remote_pref": "remote", "years_experience": 6 },
+  "dropped": [], "latency_ms": 0, "saved": false }
+```
+- If the AI provider throws an error, the same fallback runs. In that case `ai_configured` is `true` and `notice` holds the provider error.
+- Errors return 400 `{status: "error", code, message}`, where `code` is one of:
+  - `resume_missing`: no resume was uploaded, or the file is gone.
+  - `resume_unreadable`: no text could be extracted, for example from a scanned PDF.
+  - `ai_not_configured`: there is no AI key and the heuristic found nothing. The message says to add an AI key in Settings › AI models.
+  - `ai_provider_error`: the provider failed and the heuristic found nothing.
+  - `ai_bad_response`: the LLM output couldn't be parsed.
+
+### POST /api/search (updated)
+
+If `keywords` or `location` is empty, the value comes from the career profile. `keywords` uses the first target role, plus the first domain if there is one. `location` uses the first entry in `locations`. The response now includes:
+```json
+{ "jobs": [], "total": 0, "keywords": "HR Generalist", "location": "Leeds",
+  "defaulted_from_profile": true, "defaulted_fields": ["keywords", "location"] }
+```
+If `keywords` is empty and the profile has no target roles, you still get 400 `{status: "error", profile_complete: false, missing}`.
+
+### SPA fallback (prod mode)
+
+In prod mode, any non-`/api` GET/HEAD that would 404, and whose last path segment has no file extension (e.g. `/register`, `/pipeline`, `/lead/42`), now returns `frontend/index.html`. Missing assets (`/assets/x.js`) and unknown `/api/*` paths still return 404.
+
 ---
 
 ## See Also

@@ -47,6 +47,11 @@ def api_start_scraper(req: ScraperStartRequest):
     valid_sources = set(CUSTOM_SOURCES.keys()) | set(GENERIC_HTML_SOURCES.keys()) | set(GENERIC_API_SOURCES.keys())
     sources = [s for s in req.sources if s in valid_sources] or ["linkedin"]
     needs_browser = any(s not in api_only_sources for s in sources)
+    from browser_guard import browser_allowed, owner_only_response
+    if needs_browser and not browser_allowed():
+        # Browser sources (LinkedIn jobs/posts/feed/hashtags, Google, YC...) run in
+        # the owner's logged-in browser — other accounts may only use API/HTML sources.
+        return owner_only_response()
     if needs_browser and not browser_state.get("running"):
         raise HTTPException(status_code=400, detail="Browser not running. Start it from Settings first (API scrapers like RemoteOK, Himalayas, HN don't need it).")
     # Only reject sources that are already actively running (allow non-overlapping parallel starts)
@@ -61,6 +66,7 @@ def api_start_scraper(req: ScraperStartRequest):
             return {"status": "ok", "message": "All requested sources already active"}
         scraper_state["running"] = True
         scraper_state["status"] = "running"
+        import run_owner; run_owner.claim("scraper")
     from worker_ctx import current_uid
     threading.Thread(
         target=_scraper_coordinator,
@@ -74,6 +80,9 @@ def api_start_scraper(req: ScraperStartRequest):
 @router.post("/api/scraper/stop")
 def api_stop_scraper(source: str = None):
     """Stop scraping. Pass ?source=linkedin to stop one source, or omit to stop all."""
+    import run_owner
+    if not run_owner.is_mine("scraper"):
+        return run_owner.forbidden("scraper")
     with _scraper_lock:
         if source:
             # Stop a specific source
@@ -99,6 +108,9 @@ def api_stop_scraper(source: str = None):
 
 @router.get("/api/scraper/status")
 def api_scraper_status():
+    import run_owner
+    if not run_owner.is_mine("scraper"):
+        return {**run_owner.idle_status("scraper"), "sources": {}}
     with _scraper_lock:
         sources_data = {}
         for name, state in scraper_state.get("sources", {}).items():

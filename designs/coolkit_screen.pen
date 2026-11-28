@@ -31742,6 +31742,876 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "s8Wo0",
+      "x": 0,
+      "y": 7600,
+      "name": "01a Today · New user",
+      "theme": {
+        "mode": "light"
+      },
+      "clip": true,
+      "width": 1440,
+      "height": 960,
+      "fill": "$bg",
+      "children": [
+        {
+          "id": "SjJcU",
+          "type": "ref",
+          "ref": "LvIYn",
+          "name": "Sidebar",
+          "height": "fill_container",
+          "descendants": {
+            "MOwOn": {
+              "fill": "$accent-soft"
+            },
+            "ccGYb": {
+              "fill": "$accent"
+            },
+            "kusvI": {
+              "fill": "$text",
+              "fontWeight": "600"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "dt65V",
+          "name": "Main",
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "gap": 20,
+          "padding": [
+            28,
+            36
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "MOpPY",
+              "name": "Header",
+              "width": "fill_container",
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "owBDC",
+                  "name": "t",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "h66Tqw",
+                      "name": "Welcome, Riya",
+                      "fill": "$text",
+                      "content": "Welcome, Riya",
+                      "fontFamily": "Inter",
+                      "fontSize": 24,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "text",
+                      "id": "ceUZ6",
+                      "name": "Your job search in 6",
+                      "fill": "$muted",
+                      "content": "Your job search in 6 steps. We'll guide you through each one.",
+                      "fontFamily": "Inter",
+                      "fontSize": 14
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "VQyFo",
+              "name": "Body",
+              "width": "fill_container",
+              "gap": 24,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "TrYwp",
+                  "name": "Journey",
+                  "clip": true,
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "cornerRadius": 12,
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "bNOUd",
+                      "name": "jh",
+                      "width": "fill_container",
+                      "stroke": "$border-subtle",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "d7OqgV",
+                          "name": "Getting started",
+                          "fill": "$text",
+                          "content": "Getting started",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "iFmDM",
+                          "name": "prog",
+                          "gap": 10,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "eBSGd",
+                              "name": "1 of 6 done",
+                              "fill": "$muted",
+                              "content": "1 of 6 done",
+                              "fontFamily": "Inter",
+                              "fontSize": 13
+                            },
+                            {
+                              "type": "frame",
+                              "id": "SMQr1",
+                              "name": "track",
+                              "width": 120,
+                              "height": 6,
+                              "fill": "$surface-2",
+                              "cornerRadius": 3,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "P0jLB",
+                                  "name": "fillbar",
+                                  "width": 20,
+                                  "height": 6,
+                                  "fill": "$accent",
+                                  "cornerRadius": 3
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "DJOCj",
+                      "name": "Step 1",
+                      "width": "fill_container",
+                      "stroke": "$border-subtle",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 14,
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "z015I",
+                          "name": "num",
+                          "width": 28,
+                          "height": 28,
+                          "fill": "$ok-bg",
+                          "cornerRadius": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "yvan7",
+                              "name": "Icon check",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "check",
+                              "library": "lucide",
+                              "fill": "$ok"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "IZvCC",
+                          "name": "tx",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "C10O7",
+                              "name": "Set up your profile",
+                              "fill": "$text",
+                              "content": "Set up your profile",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "cWdfR",
+                              "name": "Target roles, locati",
+                              "fill": "$dim",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "Target roles, locations and skills — used to rank every job.",
+                              "fontFamily": "Inter",
+                              "fontSize": 13
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "xZhi4",
+                          "name": "Btn Edit",
+                          "fill": "$surface-2",
+                          "cornerRadius": 8,
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "gap": 8,
+                          "padding": [
+                            9,
+                            14
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "YgA4A",
+                              "name": "Edit",
+                              "fill": "$text",
+                              "content": "Edit",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "iePRg",
+                      "name": "Step 2",
+                      "width": "fill_container",
+                      "fill": "$accent-soft",
+                      "stroke": "$border-subtle",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 14,
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "jvWiE",
+                          "name": "num",
+                          "width": 28,
+                          "height": 28,
+                          "fill": "$accent",
+                          "cornerRadius": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "MmepQ",
+                              "name": "2",
+                              "fill": "$on-accent",
+                              "content": "2",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "jF9VB",
+                          "name": "tx",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dsczp",
+                              "name": "Find jobs that fit",
+                              "fill": "$text",
+                              "content": "Find jobs that fit",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "H4n3UA",
+                              "name": "We search your sourc",
+                              "fill": "$dim",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "We search your sources for HR Business Partner roles in Pune and Remote.",
+                              "fontFamily": "Inter",
+                              "fontSize": 13
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "RGwJl",
+                          "name": "Btn Find jobs",
+                          "fill": "$accent",
+                          "cornerRadius": 8,
+                          "gap": 8,
+                          "padding": [
+                            9,
+                            14
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "D0uDE",
+                              "name": "Icon arrow-right",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "arrow-right",
+                              "library": "lucide",
+                              "fill": "#FFFFFF"
+                            },
+                            {
+                              "type": "text",
+                              "id": "D6Htr",
+                              "name": "Find jobs",
+                              "fill": "#FFFFFF",
+                              "content": "Find jobs",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "j92Jgd",
+                      "name": "Step 3",
+                      "width": "fill_container",
+                      "stroke": "$border-subtle",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 14,
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "ZoNaB",
+                          "name": "num",
+                          "width": 28,
+                          "height": 28,
+                          "fill": "$surface-2",
+                          "cornerRadius": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "H5pOzd",
+                              "name": "3",
+                              "fill": "$dim",
+                              "content": "3",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "T8X2T",
+                          "name": "tx",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "PkDaE",
+                              "name": "Save the best ones t",
+                              "fill": "$muted",
+                              "content": "Save the best ones to your pipeline",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "G6QDmx",
+                              "name": "Each saved job becom",
+                              "fill": "$dim",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "Each saved job becomes an application you can track.",
+                              "fontFamily": "Inter",
+                              "fontSize": 13
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "J5PYV",
+                      "name": "Step 4",
+                      "width": "fill_container",
+                      "stroke": "$border-subtle",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 14,
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "SbCGw",
+                          "name": "num",
+                          "width": 28,
+                          "height": 28,
+                          "fill": "$surface-2",
+                          "cornerRadius": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "E2d2k",
+                              "name": "4",
+                              "fill": "$dim",
+                              "content": "4",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "o3EWhU",
+                          "name": "tx",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "hLood",
+                              "name": "Apply",
+                              "fill": "$muted",
+                              "content": "Apply",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "Xn9gC",
+                              "name": "Tailor your resume a",
+                              "fill": "$dim",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "Tailor your resume and apply — we fill forms and wait for your OK.",
+                              "fontFamily": "Inter",
+                              "fontSize": 13
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "NN4Cz",
+                      "name": "Step 5",
+                      "width": "fill_container",
+                      "stroke": "$border-subtle",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 14,
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "fFica",
+                          "name": "num",
+                          "width": 28,
+                          "height": 28,
+                          "fill": "$surface-2",
+                          "cornerRadius": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "C98pY",
+                              "name": "5",
+                              "fill": "$dim",
+                              "content": "5",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "In4hk",
+                          "name": "tx",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "U4LB0S",
+                              "name": "Reach out to people",
+                              "fill": "$muted",
+                              "content": "Reach out to people",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "xtCNk",
+                              "name": "Email the recruiter ",
+                              "fill": "$dim",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "Email the recruiter or hiring manager from your own mailbox.",
+                              "fontFamily": "Inter",
+                              "fontSize": 13
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Yv8nj",
+                      "name": "Step 6",
+                      "width": "fill_container",
+                      "stroke": "$border-subtle",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 14,
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "Q4jLx",
+                          "name": "num",
+                          "width": 28,
+                          "height": 28,
+                          "fill": "$surface-2",
+                          "cornerRadius": 14,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "YV6S2",
+                              "name": "6",
+                              "fill": "$dim",
+                              "content": "6",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "ft7eh",
+                          "name": "tx",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 3,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "jZYlW",
+                              "name": "Track replies and in",
+                              "fill": "$muted",
+                              "content": "Track replies and interviews",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "text",
+                              "id": "SzAzW",
+                              "name": "Replies move applica",
+                              "fill": "$dim",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "Replies move applications forward automatically.",
+                              "fontFamily": "Inter",
+                              "fontSize": 13
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "j63par",
+                  "name": "Side",
+                  "width": 360,
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "wt3ng",
+                      "name": "Why",
+                      "width": "fill_container",
+                      "fill": "$surface",
+                      "cornerRadius": 12,
+                      "stroke": "$border",
+                      "strokeWidth": 1,
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": 20,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "yS3SP",
+                          "name": "How coolkit works",
+                          "fill": "$text",
+                          "content": "How coolkit works",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Gnbx3",
+                          "name": "•  Discover → jobs r",
+                          "fill": "$muted",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "•  Discover → jobs ranked against your profile",
+                          "fontFamily": "Inter",
+                          "fontSize": 13
+                        },
+                        {
+                          "type": "text",
+                          "id": "k6pCkI",
+                          "name": "•  Pipeline → every ",
+                          "fill": "$muted",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "•  Pipeline → every application in one place",
+                          "fontFamily": "Inter",
+                          "fontSize": 13
+                        },
+                        {
+                          "type": "text",
+                          "id": "iSHNt",
+                          "name": "•  Apply & Outreach ",
+                          "fill": "$muted",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "•  Apply & Outreach → nothing sent without your review",
+                          "fontFamily": "Inter",
+                          "fontSize": 13
+                        },
+                        {
+                          "type": "text",
+                          "id": "y54BEk",
+                          "name": "•  Inbox → replies u",
+                          "fill": "$muted",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "•  Inbox → replies update your pipeline",
+                          "fontFamily": "Inter",
+                          "fontSize": 13
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "KCtHi",
+                      "name": "Optional",
+                      "width": "fill_container",
+                      "fill": "$surface",
+                      "cornerRadius": 12,
+                      "stroke": "$border",
+                      "strokeWidth": 1,
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": 20,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "E4l6Xp",
+                          "name": "Optional setup",
+                          "fill": "$text",
+                          "content": "Optional setup",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "z9cy3",
+                          "name": "o",
+                          "width": "fill_container",
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "i2USem",
+                              "name": "t",
+                              "layout": "vertical",
+                              "gap": 2,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "nDv5B",
+                                  "name": "Connect your mailbox",
+                                  "fill": "$text",
+                                  "content": "Connect your mailbox",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "MKCvy",
+                                  "name": "Needed for outreach",
+                                  "fill": "$dim",
+                                  "content": "Needed for outreach",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 12
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "j5pqTy",
+                              "name": "Set up →",
+                              "fill": "$accent",
+                              "content": "Set up →",
+                              "fontFamily": "Inter",
+                              "fontSize": 13
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "g5HiD",
+                          "name": "o",
+                          "width": "fill_container",
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "BruQ9",
+                              "name": "t",
+                              "layout": "vertical",
+                              "gap": 2,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "uv4A4",
+                                  "name": "Add an AI key",
+                                  "fill": "$text",
+                                  "content": "Add an AI key",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "qCZo9",
+                                  "name": "Raises AI limits",
+                                  "fill": "$dim",
+                                  "content": "Raises AI limits",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 12
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "l4nEr",
+                              "name": "Set up →",
+                              "fill": "$accent",
+                              "content": "Set up →",
+                              "fontFamily": "Inter",
+                              "fontSize": 13
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "themes": {

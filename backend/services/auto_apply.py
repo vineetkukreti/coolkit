@@ -840,7 +840,10 @@ class AutoApplyEngine:
         """Fill the Easy Apply form on the browser thread, then submit (or wait for the user's review)."""
         from services.browser_service import _run_on_browser_thread
         from worker_ctx import current_uid, run_with_user
+        from browser_guard import browser_allowed, BROWSER_OWNER_ONLY_MESSAGE
 
+        if not browser_allowed():  # defence in depth: never reached via start_auto_apply
+            return {"status": "failed", "error": BROWSER_OWNER_ONLY_MESSAGE}
         uid = current_uid()
         on_browser = lambda fn, *args: _run_on_browser_thread(run_with_user(uid, fn, *args), timeout=300)
 
@@ -1076,8 +1079,11 @@ def start_auto_apply(max_applications: int = 500, user_id=None, review: bool = T
 
     from services.browser_service import browser_state
     from worker_ctx import run_with_user
+    from browser_guard import browser_allowed
 
-    page = browser_state.get("page")
+    # Only the legacy owner may drive the shared (owner-logged-in) browser;
+    # everyone else gets email/redirect applies only.
+    page = browser_state.get("page") if browser_allowed() else None
 
     def _auto_apply_thread():
         conn = init_db()  # resolves the triggering user's DB (context set below)

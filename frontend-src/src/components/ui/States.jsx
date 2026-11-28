@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { AlertCircle, Lock, RefreshCw } from 'lucide-react'
 import Button, { buttonClass } from './Button'
 
@@ -26,13 +27,23 @@ export function Skeleton({ rows = 5, height = 44, label = 'Loading…', classNam
   )
 }
 
-/** Renders an `action` given as a node or as {label, onClick, icon, disabled, primary}. */
+/** Renders an `action` given as a node or as {label, onClick | to, icon, disabled, primary}. */
 function Action({ action, primary = false }) {
   if (!action) return null
   if (!action.label) return action
+  const variant = action.primary ?? primary ? 'primary' : 'secondary'
+  if (action.to) {
+    const Icon = action.icon
+    return (
+      <Link to={action.to} className={buttonClass({ variant })}>
+        {Icon && <Icon size={16} aria-hidden="true" />}
+        {action.label}
+      </Link>
+    )
+  }
   return (
     <Button
-      variant={action.primary ?? primary ? 'primary' : 'secondary'}
+      variant={variant}
       icon={action.icon}
       onClick={action.onClick}
       disabled={action.disabled}
@@ -42,13 +53,18 @@ function Action({ action, primary = false }) {
   )
 }
 
-export function EmptyState({ icon: Icon, title, description, action }) {
+export function EmptyState({ icon: Icon, title, description, action, secondaryAction }) {
   return (
     <div className={REGION}>
       {Icon && <Icon size={16} aria-hidden="true" className="text-text-tertiary mb-2" />}
       <p className="text-[15px] leading-[22px] font-semibold text-text-primary mb-1">{title}</p>
       {description && <p className="text-text-secondary text-sm max-w-md">{description}</p>}
-      {action && <div className="mt-4"><Action action={action} /></div>}
+      {(action || secondaryAction) && (
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <Action action={action} />
+          <Action action={secondaryAction && secondaryAction.label ? { ...secondaryAction, primary: false } : secondaryAction} />
+        </div>
+      )}
     </div>
   )
 }
@@ -69,13 +85,18 @@ export function ErrorState({ title = "Couldn't load this", description, onRetry,
   )
 }
 
-export function SetupRequired({ title, description, action }) {
+export function SetupRequired({ title, description, action, secondaryAction }) {
   return (
     <div className={REGION}>
       <Lock size={16} aria-hidden="true" className="text-text-tertiary mb-2" />
       <p className="text-[15px] leading-[22px] font-semibold text-text-primary mb-1">{title}</p>
       {description && <p className="text-text-secondary text-sm max-w-md">{description}</p>}
-      {action && <div className="mt-4"><Action action={action} primary /></div>}
+      {(action || secondaryAction) && (
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <Action action={action} primary />
+          <Action action={secondaryAction && secondaryAction.label ? { ...secondaryAction, primary: false } : secondaryAction} />
+        </div>
+      )}
     </div>
   )
 }

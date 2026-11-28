@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Check, Upload, Loader2, FileText, Target, Mail, Compass, X, ChevronRight, Sparkles, CheckCircle2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useToast } from './Toast'
+import { useCapabilities } from '../lib/capabilities'
 import { ChipsInput, SelectField, TextField, BTN_PRIMARY, BTN_SECONDARY, FOCUS } from './settings/ui'
 import {
   EMPTY_CAREER_PROFILE, SENIORITY, REMOTE_PREFS, CURRENCIES, INDUSTRY_SUGGESTIONS,
@@ -74,12 +75,12 @@ function Progress({ current }) {
 
 // ─── Step 1: Resume ──────────────────────────────────────────────────────────
 
-function StepResume({ onNext, onAutofill }) {
+function StepResume({ onNext, onAutofill, onLeave }) {
   const { toast } = useToast()
   const fileRef = useRef(null)
   const [status, setStatus] = useState(null)
   const [uploading, setUploading] = useState(false)
-  const [autofill, setAutofill] = useState('idle') // idle | running | done | unavailable | failed
+  const [autofill, setAutofill] = useState('idle') // idle | running | done | heuristic | unavailable | no_ai | unreadable | failed
 
   useEffect(() => { api.getResumeStatus().then(setStatus).catch(() => setStatus({ exists: false })) }, [])
 
@@ -101,9 +102,12 @@ function StepResume({ onNext, onAutofill }) {
     try {
       const r = await api.careerProfileFromResume()
       if (r?.profile) onAutofill(normalizeCareerProfile(r.profile))
-      setAutofill('done')
+      // method:"heuristic" = filled by keyword matching (no AI). Still useful, needs a closer look.
+      setAutofill(r?.method === 'heuristic' ? 'heuristic' : 'done')
     } catch (e) {
-      setAutofill(e.status === 404 || e.status === 405 ? 'unavailable' : 'failed')
+      if (e.code === 'ai_not_configured') setAutofill('no_ai')
+      else if (e.code === 'resume_unreadable' || e.code === 'resume_missing') setAutofill('unreadable')
+      else setAutofill(e.status === 404 || e.status === 405 ? 'unavailable' : 'failed')
     }
   }
 
@@ -133,23 +137,34 @@ function StepResume({ onNext, onAutofill }) {
 
       {status?.exists && (
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className={BTN_SECONDARY} onClick={runAutofill} disabled={autofill === 'running' || autofill === 'done'}>
+          <button type="button" className={BTN_SECONDARY} onClick={runAutofill} disabled={autofill === 'running' || autofill === 'done' || autofill === 'heuristic'}>
             {autofill === 'running' ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
             {autofill === 'running' ? 'Reading your resume…' : 'Autofill my targets from resume'}
           </button>
           <span role="status" className="text-xs text-text-secondary">
             {autofill === 'done' && 'Done. Review the suggestions on the next step.'}
+            {autofill === 'heuristic' && 'Filled in from keywords in your resume. Please check the suggestions on the next step.'}
             {autofill === 'unavailable' && 'Autofill isn\'t available yet. You can fill targets in by hand.'}
+            {autofill === 'no_ai' && <>Autofill needs an AI key. <Link to="/settings?section=ai" onClick={onLeave} className="underline underline-offset-2 text-text-primary">Add one in Settings</Link>, or fill targets in by hand.</>}
+            {autofill === 'unreadable' && <>We couldn't read text from this PDF (it may be a scanned image). Try a text-based PDF, or fill targets in by hand. <Link to="/settings?section=profile" onClick={onLeave} className="underline underline-offset-2 text-text-primary">Manage resume in Settings</Link></>}
             {autofill === 'failed' && 'Couldn\'t read the resume. You can fill targets in by hand.'}
           </span>
         </div>
       )}
 
-      <div className="flex justify-end">
+      <div className="flex justify-end items-center gap-2">
+        {!status?.exists && (
+          <button type="button" className={BTN_SECONDARY} onClick={onNext} disabled={status === null || uploading}>
+            I'll add it later
+          </button>
+        )}
         <button type="button" className={BTN_PRIMARY} onClick={onNext} disabled={!status?.exists}>
           Continue <ChevronRight size={14} aria-hidden="true" />
         </button>
       </div>
+      {!status?.exists && status !== null && (
+        <p className="text-xs text-text-secondary text-right -mt-4">You can upload it later in Settings › Profile. Applying needs a resume.</p>
+      )}
     </div>
   )
 }
@@ -209,7 +224,7 @@ function StepTargets({ profile, setProfile, apiMissing, onNext, onBack }) {
 
 // ─── Step 3: Connect mailbox (optional) ──────────────────────────────────────
 
-function StepConnect({ onNext, onBack, onOpenSettings }) {
+function StepConnect({ onNext, onSkip, onBack, onOpenSettings }) {
   const [configured, setConfigured] = useState(null)
   useEffect(() => { api.getAllSettings().then((s) => setConfigured(!!s?.smtp?.smtp_password_set)).catch(() => setConfigured(false)) }, [])
 
@@ -230,7 +245,7 @@ function StepConnect({ onNext, onBack, onOpenSettings }) {
       </div>
       <div className="flex justify-between">
         <button type="button" className={BTN_SECONDARY} onClick={onBack}>Back</button>
-        <button type="button" className={BTN_PRIMARY} onClick={onNext}>
+        <button type="button" className={BTN_PRIMARY} onClick={configured ? onNext : onSkip}>
           {configured ? 'Continue' : 'Skip for now'} <ChevronRight size={14} aria-hidden="true" />
         </button>
       </div>
@@ -242,19 +257,25 @@ function StepConnect({ onNext, onBack, onOpenSettings }) {
 
 function StepFirstJobs({ profile, onFinish, onBack }) {
   const roles = profile.target_roles || []
+  const locs = profile.locations || []
+  const label = roles.length
+    ? `Find ${roles[0]} jobs${locs.length ? ` in ${locs[0]}` : ''}`
+    : 'Find my first jobs'
   return (
     <div className="flex flex-col gap-6 text-center items-center">
       <CheckCircle2 size={44} aria-hidden="true" className="text-success" />
       <div>
         <h2 className="text-xl font-semibold text-text-primary">You're ready to find jobs</h2>
         <p className="text-sm text-text-secondary mt-1 max-w-md">
-          {roles.length ? `We'll look for ${roles.slice(0, 3).join(', ')}${roles.length > 3 ? ` and ${roles.length - 3} more` : ''} and rank results for you.` : 'Head to Discover to run your first search.'}
+          {roles.length
+            ? `We'll search for ${roles.slice(0, 3).join(', ')}${roles.length > 3 ? ` and ${roles.length - 3} more` : ''} and rank results against your profile.`
+            : 'Head to Discover to run your first search. Add target roles in Settings › Job preferences for better matches.'}
         </p>
       </div>
-      <div className="flex gap-2">
+      <div className="flex gap-2 flex-wrap justify-center">
         <button type="button" className={BTN_SECONDARY} onClick={onBack}>Back</button>
         <button type="button" className={BTN_PRIMARY} onClick={onFinish}>
-          <Compass size={14} aria-hidden="true" /> Find my first jobs
+          <Compass size={14} aria-hidden="true" /> {label}
         </button>
       </div>
     </div>
@@ -265,6 +286,7 @@ function StepFirstJobs({ profile, onFinish, onBack }) {
 
 export default function Onboarding({ initialProfile, apiMissing, onClose }) {
   const navigate = useNavigate()
+  const { refresh: refreshCaps } = useCapabilities()
   const [step, setStep] = useState(0)
   const [profile, setProfile] = useState(() => normalizeCareerProfile(initialProfile || EMPTY_CAREER_PROFILE))
   const dialogRef = useRef(null)
@@ -278,6 +300,19 @@ export default function Onboarding({ initialProfile, apiMissing, onClose }) {
     dialogRef.current?.focus()
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+
+  // Close the wizard and land on a populated Discover screen (search auto-runs).
+  const finish = () => {
+    const roles = profile.target_roles || []
+    const locs = profile.locations || []
+    const qs = new URLSearchParams()
+    // One role + one location per search: the button promises exactly this search.
+    if (roles.length) { qs.set('q', roles[0]); qs.set('auto', '1') }
+    if (locs.length) qs.set('loc', locs[0])
+    onClose()
+    refreshCaps()
+    navigate(`/find${qs.toString() ? `?${qs}` : ''}`)
+  }
 
   // Merge autofilled values without overwriting anything the user already typed.
   const applyAutofill = (draft) => setProfile((cur) => {
@@ -306,10 +341,10 @@ export default function Onboarding({ initialProfile, apiMissing, onClose }) {
           </button>
         </div>
         <Progress current={step} />
-        {step === 0 && <StepResume onNext={next} onAutofill={applyAutofill} />}
+        {step === 0 && <StepResume onNext={next} onAutofill={applyAutofill} onLeave={onClose} />}
         {step === 1 && <StepTargets profile={profile} setProfile={setProfile} apiMissing={apiMissing} onNext={next} onBack={back} />}
-        {step === 2 && <StepConnect onNext={next} onBack={back} onOpenSettings={() => { onClose(); navigate('/settings?section=email') }} />}
-        {step === 3 && <StepFirstJobs profile={profile} onBack={back} onFinish={() => { onClose(); navigate('/find') }} />}
+        {step === 2 && <StepConnect onNext={next} onSkip={() => setStep(3)} onBack={back} onOpenSettings={() => { onClose(); navigate('/settings?section=email') }} />}
+        {step === 3 && <StepFirstJobs profile={profile} onBack={back} onFinish={finish} />}
       </div>
     </div>
   )

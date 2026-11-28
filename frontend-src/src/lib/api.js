@@ -34,6 +34,9 @@ async function request(path, options = {}) {
     const detail = typeof err.detail === 'string' ? err.detail : null
     const e = new Error(detail || err.message || 'Request failed')
     e.status = res.status
+    // Machine-readable code, e.g. 'ai_not_configured' or 'resume_unreadable'.
+    e.code = err.code || err.error_code || (err.detail && typeof err.detail === 'object' ? err.detail.code : undefined)
+    if (!detail && err.detail && typeof err.detail === 'object' && err.detail.message) e.message = err.detail.message
     throw e
   }
   return res.json()
@@ -63,6 +66,9 @@ export const api = {
   register: (data) => request('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
   login: (data) => request('/auth/login', { method: 'POST', body: JSON.stringify(data) }),
   me: () => request('/auth/me'),
+  // Getting-started journey + feature gates. Both may 404 on older servers.
+  getJourney: () => request('/journey'),          // {steps:[{key,done}], next}
+  getCapabilities: () => request('/me/capabilities'), // {browser_automation, mailbox_configured, ai_configured, profile_complete, resume_uploaded}
 
   // Profile & stats
   getProfile: () => request('/profile'),
@@ -78,6 +84,8 @@ export const api = {
   getBrowserStatus: () => request('/browser/status'),
 
   // Manual apply/skip
+  // Save a job to the tracker (lands in Pipeline). Reuses the extension endpoint.
+  saveJob: (job) => request('/extension/save-job', { method: 'POST', body: JSON.stringify({ url: job.url, title: job.title || '', company: job.company || '', location: job.location || '', status: 'pending' }) }),
   markApplied: (data) => request('/apply', { method: 'POST', body: JSON.stringify(data) }),
   markSkipped: (data) => request('/skip', { method: 'POST', body: JSON.stringify(data) }),
 

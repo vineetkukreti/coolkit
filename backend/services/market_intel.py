@@ -270,7 +270,7 @@ def gather_evidence() -> dict:
         latest = None
     try:
         from services.career_profile import _resume_text
-        resume_text, _ = _resume_text()
+        resume_text = _resume_text()[0]
     except Exception:
         resume_text = ""
     return {"profile": " | ".join(b for b in profile_bits if b),
