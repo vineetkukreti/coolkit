@@ -320,7 +320,8 @@ def api_start_enrichment(req: EnrichRequest):
         return {"status": "ok", "message": "All leads already have emails!"}
 
     actual = min(req.max_leads, missing)
-    threading.Thread(target=_enrichment_worker, args=(actual, target), daemon=True).start()
+    from worker_ctx import current_uid, run_with_user
+    threading.Thread(target=run_with_user(current_uid(), _enrichment_worker, actual, target), daemon=True).start()
     return {
         "status": "started",
         "message": f"Finding emails for {actual} {target.replace('_', ' ')} (out of {missing} without emails)...",

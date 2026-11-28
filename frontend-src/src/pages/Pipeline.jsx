@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useToast } from "../components/Toast";
+import { Skeleton, EmptyState, ErrorState } from "../components/ui/States";
 import FilterBar, { useFilters, applyFilters, dateRangeMatch } from "../components/FilterBar";
 
 const STAGES = [
@@ -421,25 +422,16 @@ export default function Pipeline() {
 
         {/* Content */}
         {loading ? (
-          <div className="flex items-center justify-center py-20 text-fg-muted text-sm">
-            <RefreshCw size={16} className="animate-spin mr-2" /> Loading pipeline...
-          </div>
+          <Skeleton rows={6} label="Loading pipeline…" />
         ) : error ? (
-          <div className="bg-danger-bg border border-danger/20 rounded-xl p-6 text-center">
-            <p className="text-danger font-medium">Failed to load pipeline</p>
-            <p className="text-fg-muted text-sm mt-1">{error}</p>
-            <button onClick={load} className="mt-3 px-4 py-2 bg-accent text-white text-sm rounded-lg">Retry</button>
-          </div>
+          <ErrorState title="Couldn't load your pipeline" description={error} onRetry={load} />
         ) : leads.length === 0 ? (
-          <div className="bg-bg-secondary rounded-xl border border-border px-8 py-16 text-center">
-            <GitBranch size={32} className="text-fg-muted mx-auto mb-3" />
-            <p className="text-fg-primary font-medium mb-1">No leads in pipeline yet</p>
-            <p className="text-fg-muted text-sm mb-4">Click "Sync Emails" to import your sent emails into the pipeline tracker.</p>
-            <button onClick={handleSync} disabled={syncing}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent/90">
-              <RefreshCw size={14} className={syncing ? "animate-spin" : ""} /> Sync Now
-            </button>
-          </div>
+          <EmptyState
+            icon={GitBranch}
+            title="No applications in your pipeline yet"
+            description='Sync your sent emails to import them, or save a job from Discover.'
+            action={{ label: syncing ? 'Syncing…' : 'Sync now', icon: RefreshCw, onClick: handleSync, disabled: syncing }}
+          />
         ) : view === "board" ? (
           /* Kanban Board */
           <div className="flex gap-3 overflow-x-auto pb-4" style={{ height: "calc(100vh - 340px)", minHeight: 420 }}>

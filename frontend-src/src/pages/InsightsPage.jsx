@@ -1,11 +1,13 @@
-import { BarChart3, Target } from 'lucide-react'
+import { BarChart3, Target, Brain } from 'lucide-react'
 import PageTabs, { useTabState } from '../components/PageTabs'
 import EmailAnalytics from './EmailAnalytics'
 import QualityDashboard from './QualityDashboard'
+import SkillsIntelligence from './SkillsIntelligence'
 
 const TABS = [
   { key: 'analytics', label: 'Email Analytics', icon: BarChart3 },
   { key: 'quality', label: 'Quality Scoring', icon: Target },
+  { key: 'skills', label: 'Skills Intel', icon: Brain },
 ]
 
 export default function InsightsPage() {
@@ -23,6 +25,7 @@ export default function InsightsPage() {
       <div className="flex-1 overflow-y-auto">
         {tab === 'analytics' && <EmailAnalytics />}
         {tab === 'quality' && <QualityDashboard />}
+        {tab === 'skills' && <SkillsIntelligence />}
       </div>
     </div>
   )

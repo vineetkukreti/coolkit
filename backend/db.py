@@ -279,6 +279,16 @@ CREATE TABLE IF NOT EXISTS skills_analysis_runs (
     finished_at     TEXT
 );
 
+-- Resume Builder: parsed snapshot of the user's own LinkedIn profile (per-user DB)
+CREATE TABLE IF NOT EXISTS linkedin_snapshots (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_url     TEXT,
+    raw_json        TEXT,               -- {section: page text} as scraped
+    parsed_json     TEXT NOT NULL,      -- structured profile (possibly user-edited)
+    created_at      TEXT DEFAULT (datetime('now')),
+    updated_at      TEXT DEFAULT (datetime('now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_skill_mentions_skill ON skill_mentions(skill_name);
 CREATE INDEX IF NOT EXISTS idx_skill_mentions_job ON skill_mentions(job_id);
 CREATE INDEX IF NOT EXISTS idx_skill_mentions_category ON skill_mentions(category);
@@ -776,8 +786,8 @@ def get_posts_for_outreach(conn: sqlite3.Connection) -> list[dict]:
     Uses INSTR for multi-email matching (comma-separated email fields).
     Filters out current employer domain (from profile config).
     """
-    from config import PROFILE
-    employer_domain = PROFILE.get("employer_domain", "")
+    from user_settings import get_profile
+    employer_domain = get_profile().get("employer_domain", "")
     rows = conn.execute(
         """SELECT p.id, p.author_name, p.author_headline, p.author_profile, p.email, p.content,
                   p.links, p.domain_relevance, p.is_hiring,

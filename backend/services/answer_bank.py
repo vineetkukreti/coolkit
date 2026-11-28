@@ -15,7 +15,7 @@ import difflib
 import re
 import sqlite3
 
-from services.ai_tools import CANDIDATE_PROFILE
+from user_settings import get_profile_context
 from services.career_copilot import _llm_json
 
 FUZZY_THRESHOLD = 0.88
@@ -117,7 +117,7 @@ def _llm_answer(questions: list, company: str, role: str, jd_text: str) -> dict:
     prompt = f"""You are filling a job application form on behalf of this candidate. Answer truthfully from the profile.
 
 ━━━ CANDIDATE ━━━
-{CANDIDATE_PROFILE}
+{get_profile_context()}
 
 ━━━ JOB ━━━
 Company: {company or "(unknown)"}   Role: {role or "(unknown)"}

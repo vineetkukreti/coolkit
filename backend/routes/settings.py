@@ -8,8 +8,8 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, UploadFile, File, Request
 from pydantic import BaseModel
 
-from config import PROFILE
-from services.email_service import _send_email_smtp, SMTP_CONFIG
+import user_settings as us
+from services.email_service import _send_email_smtp
 
 router = APIRouter()
 
@@ -152,180 +152,105 @@ class GeminiUpdate(BaseModel):
 
 @router.get("/api/profile")
 def get_profile():
-    return PROFILE
+    return us.get_profile()
 
 
 @router.get("/api/settings/all")
 def api_get_all_settings():
-    """Get all configurable settings in one call."""
-    env = _read_env()
+    """Get all configurable settings for the current user. Secrets are masked."""
+    smtp = us.get_smtp_config()
+    imap = us.get_imap_config()
+    nvidia_key = us.get_ai_key("nvidia")
+    gemini_key = us.get_ai_key("gemini")
     return {
-        "profile": PROFILE,
+        "profile": us.get_profile(),
         "smtp": {
-            "smtp_host": env.get("SMTP_HOST", "smtp.gmail.com"),
-            "smtp_port": int(env.get("SMTP_PORT", "587")),
-            "smtp_user": env.get("SMTP_USER", ""),
-            "smtp_password_set": bool(env.get("SMTP_PASSWORD", "")),
-            "from_email": env.get("FROM_EMAIL", ""),
-            "from_name": env.get("FROM_NAME", ""),
+            "smtp_host": smtp["host"],
+            "smtp_port": int(smtp["port"]),
+            "smtp_user": smtp["user"],
+            "smtp_password_set": bool(smtp["password"]),
+            "from_email": smtp["from_email"],
+            "from_name": smtp["from_name"],
         },
         "nvidia": {
-            "api_key_set": bool(env.get("NVIDIA_API_KEY", "")),
-            "api_key_preview": (env.get("NVIDIA_API_KEY", "")[:8] + "...") if env.get("NVIDIA_API_KEY") else "",
-            "model": env.get("NVIDIA_MODEL", "minimaxai/minimax-m3.1-flash"),
+            "api_key_set": bool(nvidia_key),
+            "api_key_preview": us.mask(nvidia_key),
+            "model": us.get_nvidia_model(),
         },
         "gemini": {
-            "api_key_set": bool(env.get("GEMINI_API_KEY", "")),
-            "api_key_preview": (env.get("GEMINI_API_KEY", "")[:8] + "...") if env.get("GEMINI_API_KEY") else "",
+            "api_key_set": bool(gemini_key),
+            "api_key_preview": us.mask(gemini_key),
         },
         "imap": {
-            "imap_host": env.get("IMAP_HOST", "imap.gmail.com"),
-            "imap_port": env.get("IMAP_PORT", "993"),
-            "imap_configured": bool(env.get("SMTP_USER") and env.get("SMTP_PASSWORD")),
+            "imap_host": imap["host"],
+            "imap_port": str(imap["port"]),
+            "imap_configured": bool(imap["user"] and imap["password"]),
         },
     }
 
 
 @router.post("/api/settings/profile")
 def api_save_profile(req: ProfileUpdate, request: Request):
-    """Save profile to config/profile.json and update in-memory PROFILE dict."""
+    """Save the current user's profile (per-user DB)."""
     _check_settings_token(request)
-    updates = req.model_dump(exclude_unset=True)
-    for key, val in updates.items():
-        if val is not None:
-            PROFILE[key] = val
-
-    # Auto-derive first_name and last_name from name
-    if "name" in updates and PROFILE.get("name"):
-        parts = PROFILE["name"].strip().split()
-        PROFILE["first_name"] = parts[0]
-        PROFILE["last_name"] = parts[-1] if len(parts) > 1 else ""
-
-    # Write to JSON file (safe — no code execution)
-    profile_path = Path("config/profile.json")
-    profile_path.parent.mkdir(parents=True, exist_ok=True)
-    profile_path.write_text(json.dumps(PROFILE, indent=2))
+    us.save_profile(req.model_dump(exclude_unset=True))
     return {"status": "ok", "message": "Profile saved"}
 
 
 @router.post("/api/settings/smtp")
 def api_save_smtp(req: SmtpUpdate, request: Request):
-    """Save SMTP settings to .env and update in-memory config."""
+    """Save the current user's SMTP settings (password encrypted at rest)."""
     _check_settings_token(request)
-    update = {
-        "SMTP_HOST": req.smtp_host,
-        "SMTP_PORT": str(req.smtp_port),
-        "SMTP_USER": req.smtp_user,
-        "FROM_EMAIL": req.from_email,
-        "FROM_NAME": req.from_name,
-    }
-    if req.smtp_password:
-        update["SMTP_PASSWORD"] = req.smtp_password
-
-    _update_env(**update)
-
-    # Update in-memory
-    SMTP_CONFIG["host"] = req.smtp_host
-    SMTP_CONFIG["port"] = req.smtp_port
-    SMTP_CONFIG["user"] = req.smtp_user
-    SMTP_CONFIG["from_email"] = req.from_email
-    SMTP_CONFIG["from_name"] = req.from_name
-    if req.smtp_password:
-        SMTP_CONFIG["password"] = req.smtp_password
-
+    us.save_smtp_config(req.smtp_host, req.smtp_port, req.smtp_user,
+                        req.smtp_password, req.from_email, req.from_name)
     return {"status": "ok", "message": "SMTP config saved"}
 
 
 @router.post("/api/settings/gemini")
 def api_save_gemini(req: GeminiUpdate, request: Request):
-    """Save Gemini API key to .env."""
+    """Save the current user's Gemini API key (encrypted at rest)."""
     _check_settings_token(request)
-    _update_env(GEMINI_API_KEY=req.api_key)
-    os.environ["GEMINI_API_KEY"] = req.api_key
+    us.save_ai_key("gemini", req.api_key)
     return {"status": "ok", "message": "Gemini API key saved"}
 
 
 @router.post("/api/settings/nvidia")
 def api_save_nvidia(req: NvidiaUpdate, request: Request):
-    """Save NVIDIA API key and model to .env."""
+    """Save the current user's NVIDIA API key (encrypted) and model."""
     _check_settings_token(request)
-    _update_env(NVIDIA_API_KEY=req.api_key, NVIDIA_MODEL=req.model)
-    os.environ["NVIDIA_API_KEY"] = req.api_key
-    os.environ["NVIDIA_MODEL"] = req.model
+    us.save_ai_key("nvidia", req.api_key, model=req.model)
     return {"status": "ok", "message": "NVIDIA API settings saved"}
 
 
 @router.get("/api/settings/search-config")
 def api_get_search_config():
-    """Get current search configuration."""
-    from config import (
-        TARGET_ROLES, DOMAIN_KEYWORDS, RESUME_SKILLS, ACTIVE_REGIONS, DEFAULTS, REGIONS,
-    )
-    return {
-        "target_roles": TARGET_ROLES,
-        "domain_keywords": DOMAIN_KEYWORDS,
-        "resume_skills": RESUME_SKILLS,
-        "active_regions": ACTIVE_REGIONS,
-        "available_regions": list(REGIONS.keys()),
-        "default_location": DEFAULTS.get("location", ""),
-        "max_jobs": DEFAULTS.get("max_jobs", 25),
-        "mode": DEFAULTS.get("mode", "semi"),
-    }
+    """Get the current user's search configuration."""
+    from config import REGIONS
+    cfg = us.get_search_config()
+    return {**cfg, "available_regions": list(REGIONS.keys())}
 
 
 @router.post("/api/settings/search-config")
 def api_save_search_config(req: dict, request: Request):
-    """Save search configuration to config/search_config.json and update in-memory."""
+    """Save the current user's search configuration (per-user DB)."""
     _check_settings_token(request)
-    import config as cfg
-
-    config_data = {}
-    if "target_roles" in req:
-        config_data["target_roles"] = req["target_roles"]
-        cfg.TARGET_ROLES.clear()
-        cfg.TARGET_ROLES.extend(req["target_roles"])
-    if "domain_keywords" in req:
-        config_data["domain_keywords"] = req["domain_keywords"]
-        cfg.DOMAIN_KEYWORDS.clear()
-        cfg.DOMAIN_KEYWORDS.extend(req["domain_keywords"])
-    if "resume_skills" in req:
-        config_data["resume_skills"] = req["resume_skills"]
-        cfg.RESUME_SKILLS.clear()
-        cfg.RESUME_SKILLS.update(req["resume_skills"])
-    if "active_regions" in req:
-        config_data["active_regions"] = req["active_regions"]
-        cfg.ACTIVE_REGIONS.clear()
-        cfg.ACTIVE_REGIONS.extend(req["active_regions"])
-    if "default_location" in req:
-        config_data["default_location"] = req["default_location"]
-        cfg.DEFAULTS["location"] = req["default_location"]
-    if "max_jobs" in req:
-        config_data["max_jobs"] = req["max_jobs"]
-        cfg.DEFAULTS["max_jobs"] = req["max_jobs"]
-    if "mode" in req:
-        config_data["mode"] = req["mode"]
-        cfg.DEFAULTS["mode"] = req["mode"]
-
-    # Merge with existing config and save
-    existing = cfg._load_search_config()
-    existing.update(config_data)
-    cfg._save_search_config(existing)
-
+    us.save_search_config(req)
     return {"status": "ok", "message": "Search config saved"}
 
 
 @router.post("/api/settings/test-email")
 def api_test_email():
     """Send a test email to verify SMTP config works."""
-    if not SMTP_CONFIG["password"]:
+    smtp = us.get_smtp_config()
+    if not smtp["password"]:
         raise HTTPException(status_code=400, detail="SMTP password not configured")
     try:
         _send_email_smtp(
-            SMTP_CONFIG["from_email"],
+            smtp["from_email"],
             "coolkit — SMTP Test",
             "This is a test email from coolkit.\n\nYour SMTP configuration is working correctly.\n\nYou can now send cold outreach emails from the Email tab.",
         )
-        return {"status": "ok", "message": f"Test email sent to {SMTP_CONFIG['from_email']}"}
+        return {"status": "ok", "message": f"Test email sent to {smtp['from_email']}"}
     except Exception as e:
         print(f"Error in /api/settings/test-email: {e}")
         raise HTTPException(status_code=500, detail="Failed to send test email. Check SMTP configuration.")
@@ -339,17 +264,19 @@ def api_upload_resume(file: UploadFile = File(...)):
 
     # Sanitize filename to prevent path traversal
     safe_filename = Path(file.filename).name
-    dest = Path("assets") / safe_filename
+    from db import current_user_id
+    import db as _db
+    uid = current_user_id.get()
+    # Per-user resume dir so users can't overwrite each other's same-named file.
+    dest_dir = (_db.USERS_DIR / str(uid) / "resumes") if uid is not None else Path("assets")
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / safe_filename
     content = file.file.read()
     if len(content) > 10 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="File too large. Max 10MB.")
     dest.write_bytes(content)
 
-    # Update PROFILE in memory and persist to JSON
-    PROFILE["resume_path"] = str(dest)
-    profile_path = Path("config/profile.json")
-    profile_path.parent.mkdir(parents=True, exist_ok=True)
-    profile_path.write_text(json.dumps(PROFILE, indent=2))
+    us.save_profile({"resume_path": str(dest)})
 
     size_kb = len(content) / 1024
     return {
@@ -363,7 +290,7 @@ def api_upload_resume(file: UploadFile = File(...)):
 @router.get("/api/settings/resume-status")
 def api_resume_status():
     """Check if resume file exists."""
-    path = Path(PROFILE.get("resume_path", ""))
+    path = Path(us.get_profile().get("resume_path", ""))
     exists = path.exists()
     return {
         "exists": exists,

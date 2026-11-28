@@ -5,10 +5,12 @@ from collections import Counter
 
 # Import profile config
 try:
-    from config import RESUME_SKILLS, PROFILE
+    from config import RESUME_SKILLS
+    from user_settings import get_profile
 except ImportError:
     RESUME_SKILLS = {}
-    PROFILE = {}
+    def get_profile():
+        return {}
 
 
 # Common ATS-relevant section headers
@@ -135,7 +137,7 @@ def compute_ats_score(jd_text: str, resume_skills: dict = None) -> dict:
 
     # 4. Experience fit (15 points)
     exp_years = jd_data.get("experience_years", [])
-    my_years = PROFILE.get("experience_years", 0)
+    my_years = get_profile().get("experience_years", 0)
     if exp_years:
         min_req = min(exp_years)
         max_req = max(exp_years) if len(exp_years) > 1 else min_req + 2

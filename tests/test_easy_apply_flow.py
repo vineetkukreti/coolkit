@@ -36,8 +36,9 @@ PAGE = """<html><body>
 @pytest.fixture
 def page(monkeypatch):
     monkeypatch.setattr(aa.time, "sleep", lambda *_: None)
-    monkeypatch.setattr(aa, "PROFILE", {**aa.PROFILE, "phone": "+91 99999 00000", "experience_years": 4,
-                                        "require_visa": "No"})
+    _prof = {**aa.get_profile(), "phone": "+91 99999 00000", "experience_years": 4,
+             "require_visa": "No"}
+    monkeypatch.setattr(aa, "get_profile", lambda: dict(_prof))
     bank = {"are you comfortable working from our pune office?": "Yes"}
     monkeypatch.setattr(aa, "_bank_lookup", lambda q, company: bank.get(q.strip().lower(), ""))
     monkeypatch.setattr(aa, "_llm_answer_question", lambda *a, **k: "")  # no network

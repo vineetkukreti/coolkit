@@ -19,7 +19,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-from config import PROFILE
+from user_settings import get_profile
 from db import (
     init_db, application_exists, log_application,
     get_applied_urls, quota_remaining, get_unapplied_jobs,
@@ -232,8 +232,8 @@ def _easy_apply_finish(page, submit: bool) -> dict:
 def _fill_form_fields(page, job_context: dict = None):
     """Fill common Easy Apply form fields from PROFILE config."""
     field_map = {
-        'input[name*="phone"], input[aria-label*="phone"], input[id*="phone"]': PROFILE.get("phone", ""),
-        'input[name*="city"], input[aria-label*="city"], input[id*="city"]': PROFILE.get("location", "India"),
+        'input[name*="phone"], input[aria-label*="phone"], input[id*="phone"]': get_profile().get("phone", ""),
+        'input[name*="city"], input[aria-label*="city"], input[id*="city"]': get_profile().get("location", "India"),
     }
 
     for selector, value in field_map.items():
@@ -255,7 +255,7 @@ def _fill_form_fields(page, job_context: dict = None):
             from services.resume_selector import get_resume_for_job
             resume_path = Path(get_resume_for_job(job_context))
             if not resume_path.exists():
-                resume_path = Path(PROFILE.get("resume_path", "assets/resumes/default/resume.pdf"))
+                resume_path = Path(get_profile().get("resume_path", "assets/resumes/default/resume.pdf"))
             if resume_path.exists():
                 upload.set_input_files(str(resume_path))
     except Exception:
@@ -425,8 +425,8 @@ def _answer_form_question(question: str, job_context: dict = None) -> str:
 
 def _get_known_answer(question_lower: str) -> str:
     """Answers that come straight from the profile (no LLM). Empty string when the profile doesn't say."""
-    exp = PROFILE.get("experience_years")
-    needs_visa = str(PROFILE.get("require_visa", "")).strip()
+    exp = get_profile().get("experience_years")
+    needs_visa = str(get_profile().get("require_visa", "")).strip()
 
     if any(kw in question_lower for kw in ["sponsorship", "require visa", "need visa"]):
         return needs_visa or ""
@@ -434,38 +434,38 @@ def _get_known_answer(question_lower: str) -> str:
         # Only answer when the profile says no sponsorship is needed; otherwise leave it for review
         return "Yes" if needs_visa.lower() == "no" else ""
     if any(kw in question_lower for kw in ["salary", "compensation", "expected ctc", "pay expectation"]):
-        return str(PROFILE["desired_salary"]) if PROFILE.get("desired_salary") else ""
+        return str(get_profile()["desired_salary"]) if get_profile().get("desired_salary") else ""
     if "current ctc" in question_lower or "current salary" in question_lower:
-        return str(PROFILE["current_salary"]) if PROFILE.get("current_salary") else ""
+        return str(get_profile()["current_salary"]) if get_profile().get("current_salary") else ""
     if any(kw in question_lower for kw in ["notice period", "days to join", "when can you start"]):
-        return f"{PROFILE['notice_period_days']}" if PROFILE.get("notice_period_days") is not None else ""
+        return f"{get_profile()['notice_period_days']}" if get_profile().get("notice_period_days") is not None else ""
     if any(kw in question_lower for kw in ["years of experience", "total experience", "how many years"]):
         # Only total experience — "years of experience with Kubernetes" is skill-specific, leave it to bank/AI
         return str(exp) if exp and not re.search(r"\b(with|in|using)\b", question_lower) else ""
     if any(kw in question_lower for kw in ["willing to relocate", "open to relocation", "relocate"]):
-        return PROFILE.get("willing_to_relocate", "")
+        return get_profile().get("willing_to_relocate", "")
     if "linkedin" in question_lower:
-        return PROFILE.get("linkedin", "")
+        return get_profile().get("linkedin", "")
     if "github" in question_lower:
-        return PROFILE.get("github", "")
+        return get_profile().get("github", "")
     if any(kw in question_lower for kw in ["portfolio", "personal website"]):
-        return PROFILE.get("website", "") or PROFILE.get("github", "")
+        return get_profile().get("website", "") or get_profile().get("github", "")
     if any(kw in question_lower for kw in ["how did you hear", "where did you find", "how did you learn"]):
         return "LinkedIn"
     if any(kw in question_lower for kw in ["current company", "current employer", "present company"]):
-        return PROFILE.get("employer", "")
+        return get_profile().get("employer", "")
     if any(kw in question_lower for kw in ["current title", "current role", "job title"]):
-        return PROFILE.get("current_title", "")
+        return get_profile().get("current_title", "")
     if any(kw in question_lower for kw in ["highest education", "degree", "qualification"]):
-        return PROFILE.get("education_level", "")
+        return get_profile().get("education_level", "")
     if "gender" in question_lower:
-        return PROFILE.get("gender", "")
+        return get_profile().get("gender", "")
     if any(kw in question_lower for kw in ["ethnicity", "race"]):
-        return PROFILE.get("ethnicity", "")
+        return get_profile().get("ethnicity", "")
     if "disability" in question_lower:
-        return PROFILE.get("disability_status", "")
+        return get_profile().get("disability_status", "")
     if "veteran" in question_lower:
-        return PROFILE.get("veteran_status", "")
+        return get_profile().get("veteran_status", "")
     return ""
 
 
@@ -590,7 +590,7 @@ def _email_apply(conn, job: dict) -> dict:
         if should_personalize:
             subject, body = _generate_personalized_email(job)
         else:
-            subject = f"Application: {role} at {company} — {PROFILE['name']}"
+            subject = f"Application: {role} at {company} — {get_profile()['name']}"
             body = _generate_template_email(job)
 
         # Select best resume variant for this job's archetype
@@ -649,7 +649,7 @@ def _generate_personalized_email(job: dict) -> tuple[str, str]:
         pass  # Fall through to template
 
     # Fallback: hardcoded template
-    subject = f"Application: {role} at {company} — {PROFILE['name']}"
+    subject = f"Application: {role} at {company} — {get_profile()['name']}"
     body = _generate_template_email(job)
     return subject, body
 
@@ -658,12 +658,12 @@ def _generate_template_email(job: dict) -> str:
     """Fallback template email when Gemini is unavailable."""
     role = job.get("role", "the role")
     company = job.get("company", "your company")
-    name = PROFILE["name"]
+    name = get_profile()["name"]
 
-    title = PROFILE.get("current_title", "Engineer")
-    exp = PROFILE.get("experience_years", 0)
-    employer = PROFILE.get("employer", "")
-    skills_summary = PROFILE.get("skills_summary", "")
+    title = get_profile().get("current_title", "Engineer")
+    exp = get_profile().get("experience_years", 0)
+    employer = get_profile().get("employer", "")
+    skills_summary = get_profile().get("skills_summary", "")
 
     intro = f"I'm {name}"
     if title:

@@ -280,7 +280,7 @@ export default function AppHistory() {
               <p className="text-fg-muted text-xs mt-1">Start by searching for jobs!</p>
             </div>
             <button
-              onClick={() => navigate('/search')}
+              onClick={() => navigate('/find?tab=search')}
               className="flex items-center gap-2 px-4 py-2 bg-accent hover:bg-accent/90 text-white text-sm font-medium rounded-xl transition-colors"
             >
               <Search size={14} />

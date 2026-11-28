@@ -5,9 +5,10 @@ import os
 
 import requests
 
-from config import RESUME_SKILLS, get_profile_context
+from config import RESUME_SKILLS, get_profile_context as _global_profile_context
+from user_settings import get_profile_context
 
-CANDIDATE_PROFILE = get_profile_context()
+CANDIDATE_PROFILE = _global_profile_context()  # legacy constant; prompts use per-user get_profile_context()
 RESUME_SKILLS_LIST = ", ".join(RESUME_SKILLS.keys())
 
 # ---------------------------------------------------------------------------
@@ -48,7 +49,7 @@ def evaluate_job(jd_text: str) -> dict:
     prompt = f"""You are a career-match analyst. Evaluate the following job description against the candidate profile below.
 
 ━━━ CANDIDATE PROFILE ━━━
-{CANDIDATE_PROFILE}
+{get_profile_context()}
 Resume Skills (with weight): {json.dumps(RESUME_SKILLS, indent=2)}
 
 ━━━ JOB DESCRIPTION ━━━
@@ -105,7 +106,7 @@ def generate_outreach(company: str, role: str, recruiter_name: str = "", context
     prompt = f"""You are an expert cold-outreach copywriter for tech job seekers.
 
 ━━━ CANDIDATE ━━━
-{CANDIDATE_PROFILE}
+{get_profile_context()}
 
 ━━━ TARGET ━━━
 Company: {company}
@@ -154,7 +155,7 @@ def deep_dive_company(company: str, role: str = "") -> dict:
     prompt = f"""You are a competitive intelligence analyst helping a job seeker.
 
 ━━━ CANDIDATE ━━━
-{CANDIDATE_PROFILE}
+{get_profile_context()}
 
 ━━━ COMPANY TO RESEARCH ━━━
 Company: {company}
@@ -196,7 +197,7 @@ def tailor_cv(jd_text: str) -> dict:
     prompt = f"""You are an expert CV/resume writer specializing in ATS optimization.
 
 ━━━ CANDIDATE PROFILE ━━━
-{CANDIDATE_PROFILE}
+{get_profile_context()}
 Resume Skills: {RESUME_SKILLS_LIST}
 
 ━━━ JOB DESCRIPTION ━━━
@@ -246,7 +247,7 @@ def interview_prep(company: str, role: str) -> dict:
     prompt = f"""You are a senior technical interview coach.
 
 ━━━ CANDIDATE ━━━
-{CANDIDATE_PROFILE}
+{get_profile_context()}
 Resume Skills: {RESUME_SKILLS_LIST}
 
 ━━━ TARGET ━━━

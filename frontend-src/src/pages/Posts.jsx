@@ -203,7 +203,7 @@ function EmailButton({ post }) {
     params.set("to", post.email);
     if (post.id || post.post_id) params.set("postId", String(post.id || post.post_id));
     if (post.author_name) params.set("author", post.author_name);
-    navigate(`/email?${params.toString()}`);
+    navigate(`/outreach?tab=email&${params.toString()}`);
   };
   return (
     <button
@@ -696,7 +696,7 @@ export default function Posts() {
     params.set("to", post.email);
     if (post.id || post.post_id) params.set("postId", String(post.id || post.post_id));
     if (post.author_name) params.set("author", post.author_name);
-    navigate(`/email?${params.toString()}`);
+    navigate(`/outreach?tab=email&${params.toString()}`);
   };
 
   const filteredPosts = search.trim()

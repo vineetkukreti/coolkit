@@ -419,7 +419,8 @@ def run_full_analysis(conn: sqlite3.Connection, use_llm: bool = False, llm_sampl
             analysis_state["processed"] = total
 
         # Phase 2: LLM enrichment (optional)
-        if use_llm and (os.getenv("NVIDIA_API_KEY") or os.getenv("GEMINI_API_KEY")):
+        from user_settings import get_ai_key
+        if use_llm and (get_ai_key("nvidia") or get_ai_key("gemini")):
             with _analysis_lock:
                 analysis_state["phase"] = "llm_enrichment"
                 analysis_state["processed"] = 0
@@ -548,7 +549,8 @@ def start_analysis(use_llm: bool = False, llm_sample: int = 100) -> dict:
         finally:
             wconn.close()
 
-    threading.Thread(target=_worker, daemon=True).start()
+    from worker_ctx import current_uid, run_with_user
+    threading.Thread(target=run_with_user(current_uid(), _worker), daemon=True).start()
     return {"status": "started", "run_id": run_id, "total_jobs": total}
 
 

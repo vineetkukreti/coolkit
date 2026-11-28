@@ -12,12 +12,7 @@ import time
 
 from db import init_db
 
-IMAP_CONFIG = {
-    "host": os.getenv("IMAP_HOST", "imap.gmail.com"),
-    "port": int(os.getenv("IMAP_PORT", "993")),
-    "user": os.getenv("IMAP_USER", "") or os.getenv("SMTP_USER", ""),
-    "password": os.getenv("IMAP_PASSWORD", "") or os.getenv("SMTP_PASSWORD", ""),
-}
+from user_settings import get_imap_config
 
 # Patterns to classify incoming emails
 CONFIRMATION_PATTERNS = [
@@ -253,8 +248,8 @@ def record_job_email(conn, message_id: str, from_addr: str, subject: str, body: 
 
 def scan_inbox(since_date: str = None, limit: int = 200) -> dict:
     """Scan inbox for application-related emails, store them, and auto-update statuses."""
-    imap_user = IMAP_CONFIG["user"]
-    imap_pass = IMAP_CONFIG["password"]
+    imap_user = get_imap_config()["user"]
+    imap_pass = get_imap_config()["password"]
 
     if not imap_user or not imap_pass:
         return {"status": "error", "error": "IMAP credentials not configured"}
@@ -270,7 +265,7 @@ def scan_inbox(since_date: str = None, limit: int = 200) -> dict:
     msg_ids = []
 
     try:
-        mail = imaplib.IMAP4_SSL(IMAP_CONFIG["host"], IMAP_CONFIG["port"], timeout=30)
+        mail = imaplib.IMAP4_SSL(get_imap_config()["host"], get_imap_config()["port"], timeout=30)
         mail.login(imap_user, imap_pass)
         mail.select("INBOX", readonly=True)
 

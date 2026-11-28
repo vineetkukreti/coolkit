@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Inbox, RefreshCw, Loader2, Check, Copy, Reply, ExternalLink } from 'lucide-react'
 import { api } from '../lib/api'
 import { useToast } from '../components/Toast'
+import { Skeleton, EmptyState, ErrorState } from '../components/ui/States'
 
 const TYPES = [
   { key: 'interview', label: 'Interviews', cls: 'bg-success-bg text-success' },
@@ -84,10 +85,14 @@ export default function JobInbox() {
   const [emails, setEmails] = useState(null)
   const [filter, setFilter] = useState('')
   const [scanning, setScanning] = useState(false)
+  const [loadError, setLoadError] = useState(null)
 
   const load = useCallback(
-    () => api.getJobEmails().then((r) => setEmails(r.emails)).catch((e) => toast({ title: e.message, type: 'error' })),
-    [toast],
+    () => {
+      setLoadError(null)
+      return api.getJobEmails().then((r) => setEmails(r.emails || [])).catch((e) => setLoadError(e.message || 'Request failed'))
+    },
+    [],
   )
   useEffect(() => { load() }, [load])
 
@@ -148,8 +153,16 @@ export default function JobInbox() {
         ))}
       </div>
 
-      {!emails ? <Loader2 className="animate-spin text-accent" /> : shown.length === 0 ? (
-        <p className="text-sm text-fg-muted">Nothing here. Click <b>Check Gmail</b> to scan the last 14 days.</p>
+      {loadError && !emails ? (
+        <ErrorState title="Couldn't load job emails" description={loadError} onRetry={load} />
+      ) : !emails ? <Skeleton rows={4} height={88} label="Loading job emails…" /> : shown.length === 0 ? (
+        filter ? (
+          <EmptyState icon={Inbox} title="No emails of this type" description="Try another filter or show all job emails."
+            action={{ label: 'Show all', onClick: () => setFilter('') }} />
+        ) : (
+          <EmptyState icon={Inbox} title="No job emails yet" description="Scan Gmail to pull in interview invites, offers and rejections from the last 14 days."
+            action={{ label: scanning ? 'Scanning…' : 'Check Gmail', icon: RefreshCw, onClick: scan, disabled: scanning }} />
+        )
       ) : (
         <div className="space-y-3">{shown.map((e) => <EmailCard key={e.id} email={e} onHandled={markHandled} />)}</div>
       )}

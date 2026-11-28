@@ -186,9 +186,9 @@ def start_daily_cycle(max_applications: int = 500, run_scrapers: bool = True):
     if orchestrator_state["running"]:
         return {"error": "Already running"}
 
+    from worker_ctx import current_uid, run_with_user
     t = threading.Thread(
-        target=run_daily_cycle,
-        args=(max_applications, run_scrapers),
+        target=run_with_user(current_uid(), run_daily_cycle, max_applications, run_scrapers),
         daemon=True,
     )
     t.start()

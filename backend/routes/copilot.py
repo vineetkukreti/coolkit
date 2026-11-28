@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from routes.tools import _get_db
-from config import PROFILE
+from user_settings import get_profile
 
 router = APIRouter()
 
@@ -92,7 +92,7 @@ def api_extension_autofill_profile():
             "current_title", "employer", "experience_years", "notice_period_days", "desired_salary",
             "current_salary", "require_visa", "willing_to_relocate", "education", "education_level",
             "gender", "ethnicity", "disability_status", "veteran_status")
-    return {"status": "ok", "profile": {k: PROFILE.get(k, "") for k in keys}}
+    return {"status": "ok", "profile": {k: get_profile().get(k, "") for k in keys}}
 
 
 # ── Answer bank (custom application questions) ──────────────────────────────

@@ -23,7 +23,6 @@ from services.email_service import (
     _bulk_send_worker,
     validate_email_before_send,
     get_bounce_blocked_domains,
-    SMTP_CONFIG,
 )
 
 router = APIRouter()
@@ -564,8 +563,8 @@ def api_bulk_generate(req: BulkEmailRequest):
     # If no post_ids given, auto-select all outreach-ready posts + startup leads without drafts
     post_ids = req.post_ids
     if not post_ids:
-        from config import PROFILE as _PROFILE
-        _employer_domain = _PROFILE.get("employer_domain", "")
+        from user_settings import get_profile
+        _employer_domain = get_profile().get("employer_domain", "")
         rows = db_conn.execute(
             """SELECT p.id FROM posts p
                WHERE p.email IS NOT NULL AND p.email != ''
@@ -1063,6 +1062,8 @@ def api_update_email_status(req: dict):
 
 @router.get("/api/email/config-status")
 def api_email_config_status():
+    from user_settings import get_smtp_config
+    SMTP_CONFIG = get_smtp_config()
     configured = bool(SMTP_CONFIG["password"] and SMTP_CONFIG["user"])
     return {
         "configured": configured,

@@ -22,13 +22,30 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = "gemini-2.5-flash-lite"
 
 
+def _key(name: str) -> str:
+    """Current user's API key (per-user settings; env fallback for legacy owner)."""
+    try:
+        from user_settings import get_ai_key
+        return get_ai_key(name)
+    except Exception:
+        return ""
+
+
+def _nvidia_model() -> str:
+    try:
+        from user_settings import get_nvidia_model
+        return get_nvidia_model()
+    except Exception:
+        return NVIDIA_MODEL
+
+
 def call_nvidia(prompt: str, system_prompt: str = "", max_tokens: int = 1000, temperature: float = 0.5, model: str | None = None) -> str:
     """Direct call to NVIDIA NIM API."""
-    api_key = os.getenv("NVIDIA_API_KEY") or NVIDIA_API_KEY
+    api_key = _key("nvidia")
     if not api_key:
         raise ValueError("NVIDIA_API_KEY not set")
 
-    model_name = model or os.getenv("NVIDIA_MODEL") or NVIDIA_MODEL
+    model_name = model or _nvidia_model()
     messages = []
     if system_prompt:
         messages.append({"role": "system", "content": system_prompt})
@@ -67,8 +84,8 @@ def call_nvidia(prompt: str, system_prompt: str = "", max_tokens: int = 1000, te
 
 def call_cloud_llm(prompt: str, system_prompt: str = "", max_tokens: int = 1000, temperature: float = 0.5) -> str:
     """Call cloud LLM: NVIDIA primary, fallback to Gemini."""
-    nvidia_key = os.getenv("NVIDIA_API_KEY") or NVIDIA_API_KEY
-    gemini_key = os.getenv("GEMINI_API_KEY") or GEMINI_API_KEY
+    nvidia_key = _key("nvidia")
+    gemini_key = _key("gemini")
 
     if nvidia_key:
         try:
@@ -103,11 +120,15 @@ class LLMClient:
         self._gemini_client = None
 
     def _get_gemini_client(self):
-        key = os.getenv("GEMINI_API_KEY") or GEMINI_API_KEY
-        if self._gemini_client is None and key:
+        key = _key("gemini")
+        if not key:
+            return None
+        # Cache keyed by API key: the singleton is shared across users.
+        cache = self.__dict__.setdefault("_gemini_clients", {})
+        if key not in cache:
             from google import genai
-            self._gemini_client = genai.Client(api_key=key)
-        return self._gemini_client
+            cache[key] = genai.Client(api_key=key)
+        return cache[key]
 
     def ollama_available(self) -> bool:
         if self._ollama_ok is None:
@@ -186,13 +207,13 @@ class LLMClient:
         if result:
             return result
 
-        nvidia_key = os.getenv("NVIDIA_API_KEY") or NVIDIA_API_KEY
+        nvidia_key = _key("nvidia")
         if nvidia_key and self._nvidia_ok is not False:
             res = self.call_nvidia(prompt, max_tokens=max_tokens, temperature=temperature)
             if res:
                 return res
 
-        gemini_key = os.getenv("GEMINI_API_KEY") or GEMINI_API_KEY
+        gemini_key = _key("gemini")
         if gemini_key and self._gemini_ok is not False:
             return self.call_gemini(prompt, max_tokens, temperature)
 

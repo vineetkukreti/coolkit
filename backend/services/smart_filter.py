@@ -21,7 +21,8 @@ import sqlite3
 import os
 from datetime import datetime
 
-from config import RESUME_SKILLS, DOMAIN_KEYWORDS, TARGET_ROLES, PROFILE
+from config import RESUME_SKILLS, DOMAIN_KEYWORDS, TARGET_ROLES
+from user_settings import get_profile
 
 
 # ─── Scoring Weights ────────────────────────────────────────────────────────
@@ -152,7 +153,7 @@ def _score_experience_fit(experience: str, content: str) -> tuple[float, str]:
             else:
                 return 6.0, "experience format unclear"
 
-    candidate_years = PROFILE.get("experience_years", 2)
+    candidate_years = get_profile().get("experience_years", 2)
 
     # Sweet spot: candidate years within the range
     if min_yr <= candidate_years <= max_yr:

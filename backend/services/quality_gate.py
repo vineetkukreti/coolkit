@@ -4,10 +4,9 @@ import sqlite3
 from datetime import datetime
 
 try:
-    from config import RESUME_SKILLS, PROFILE, TARGET_ROLES
+    from config import RESUME_SKILLS, TARGET_ROLES
 except ImportError:
     RESUME_SKILLS = {}
-    PROFILE = {}
     TARGET_ROLES = []
 
 try:

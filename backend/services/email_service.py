@@ -31,14 +31,9 @@ load_dotenv()
 # SMTP / Email config
 # ───────────────────────────────────────────────
 
-SMTP_CONFIG = {
-    "host": os.getenv("SMTP_HOST", "smtp.gmail.com"),
-    "port": int(os.getenv("SMTP_PORT", "587")),
-    "user": os.getenv("SMTP_USER", ""),
-    "password": os.getenv("SMTP_PASSWORD", ""),
-    "from_email": os.getenv("FROM_EMAIL", ""),
-    "from_name": os.getenv("FROM_NAME", ""),
-}
+# Per-user: resolved from the current user's settings (falls back to .env only
+# for the legacy owner). See backend/user_settings.py.
+from user_settings import get_smtp_config, get_imap_config, get_profile
 
 # ───────────────────────────────────────────────
 # Email blocklist (never send outreach to these)
@@ -284,16 +279,16 @@ def verify_email(email: str, company: str = "", skip_smtp: bool = False) -> dict
 
 def _build_email_agent_prompt():
     """Build the email agent prompt dynamically from PROFILE."""
-    first_name = PROFILE.get("first_name", "") or PROFILE.get("name", "").split()[0] if PROFILE.get("name") else "User"
-    name = PROFILE.get("name", first_name)
-    title = PROFILE.get("current_title", "Engineer")
-    exp_years = PROFILE.get("experience_years", 0)
-    location = PROFILE.get("location", "")
-    employer = PROFILE.get("employer", "")
-    linkedin = PROFILE.get("linkedin", "")
-    github = PROFILE.get("github", "")
-    skills_summary = PROFILE.get("skills_summary", ", ".join(list(RESUME_SKILLS.keys())[:15]))
-    education = PROFILE.get("education", "")
+    first_name = get_profile().get("first_name", "") or get_profile().get("name", "").split()[0] if get_profile().get("name") else "User"
+    name = get_profile().get("name", first_name)
+    title = get_profile().get("current_title", "Engineer")
+    exp_years = get_profile().get("experience_years", 0)
+    location = get_profile().get("location", "")
+    employer = get_profile().get("employer", "")
+    linkedin = get_profile().get("linkedin", "")
+    github = get_profile().get("github", "")
+    skills_summary = get_profile().get("skills_summary", ", ".join(list(RESUME_SKILLS.keys())[:15]))
+    education = get_profile().get("education", "")
 
     # Build profile section
     profile_lines = [f"Name: {name}"]
@@ -316,7 +311,7 @@ def _build_email_agent_prompt():
         role_lines.append(f"\nStrong experience in:\n{skills_summary}")
 
     # Projects
-    projects = PROFILE.get("projects", [])
+    projects = get_profile().get("projects", [])
     project_section = ""
     if projects:
         project_section = "\nProjects (pick 2-3 that BEST match the target role):\n"
@@ -329,7 +324,7 @@ def _build_email_agent_prompt():
             project_section += "\n"
 
     # Achievements
-    achievements = PROFILE.get("achievements", [])
+    achievements = get_profile().get("achievements", [])
     achievement_section = ""
     if achievements:
         achievement_section = "\nACHIEVEMENTS:\n"
@@ -547,7 +542,7 @@ def _parse_generated_email(text: str, post_data: dict) -> dict:
         "[Author Name]": first_name,
         "[Author name]": first_name,
         "[author name]": first_name,
-        "[Your Name]": PROFILE.get("first_name", "") or PROFILE.get("name", "").split()[0] if PROFILE.get("name") else "",
+        "[Your Name]": get_profile().get("first_name", "") or get_profile().get("name", "").split()[0] if get_profile().get("name") else "",
         "[Name]": first_name,
         "[Company]": company or "your team",
         "[Role]": role or "the role",
@@ -564,8 +559,8 @@ def _parse_generated_email(text: str, post_data: dict) -> dict:
 
     # Strip trailing signature duplicates
     body = body.rstrip()
-    full_name = PROFILE.get("name", "")
-    first_name_p = PROFILE.get("first_name", "") or (full_name.split()[0] if full_name else "")
+    full_name = get_profile().get("name", "")
+    first_name_p = get_profile().get("first_name", "") or (full_name.split()[0] if full_name else "")
     if full_name and body.endswith(full_name):
         body = body[:-len(full_name)].rstrip().rstrip(",").rstrip()
         body += f"\n{first_name_p}"
@@ -792,7 +787,7 @@ def _send_email_smtp(to_email: str, subject: str, body: str, attach_resume: bool
         addresses = [a.strip() for a in to_email.split(",") if a.strip()]
         to_email = addresses[0]  # Use first address as primary recipient
 
-    cfg = SMTP_CONFIG
+    cfg = get_smtp_config()
     if not cfg["password"]:
         raise ValueError("SMTP_PASSWORD not set in .env. Generate a Gmail App Password first.")
 
@@ -814,14 +809,14 @@ def _send_email_smtp(to_email: str, subject: str, body: str, attach_resume: bool
     html = f"""<html><body style="font-family: Arial, sans-serif; font-size: 14px; color: #333; line-height: 1.6;">
 {html_body}
 <br><br>
-<span style="color: #666; font-size: 12px;">—<br>{cfg['from_name']}<br>{PROFILE.get('current_title', 'AI Engineer')}<br>{PROFILE.get('linkedin', '')}</span>
+<span style="color: #666; font-size: 12px;">—<br>{cfg['from_name']}<br>{get_profile().get('current_title', 'AI Engineer')}<br>{get_profile().get('linkedin', '')}</span>
 </body></html>"""
     text_part.attach(MIMEText(html, "html"))
     msg.attach(text_part)
 
     # Attach resume PDF if requested
     if attach_resume:
-        resume_path = Path(resume_path) if resume_path else Path(PROFILE.get("resume_path", ""))
+        resume_path = Path(resume_path) if resume_path else Path(get_profile().get("resume_path", ""))
         if resume_path.exists():
             with open(resume_path, "rb") as f:
                 pdf = MIMEApplication(f.read(), _subtype="pdf")
@@ -1291,7 +1286,7 @@ def _generate_followup_email(conn, outreach_id):
     recipient_name = (row.get("pl_name") or row.get("author_name") or "").strip()
     greeting = f"Hi {recipient_name.split()[0]}," if recipient_name else "Hi,"
 
-    first_name = PROFILE.get("first_name", "") or (PROFILE.get("name", "").split()[0] if PROFILE.get("name") else "")
+    first_name = get_profile().get("first_name", "") or (get_profile().get("name", "").split()[0] if get_profile().get("name") else "")
 
     prompt = f"""You are writing follow-up email #{followup_num} for a job application cold outreach.
 
@@ -1654,12 +1649,6 @@ import imaplib
 import email as email_lib
 from email.header import decode_header
 
-IMAP_CONFIG = {
-    "host": os.getenv("IMAP_HOST", "imap.gmail.com"),
-    "port": int(os.getenv("IMAP_PORT", "993")),
-    "user": os.getenv("IMAP_USER", "") or os.getenv("SMTP_USER", ""),
-    "password": os.getenv("IMAP_PASSWORD", "") or os.getenv("SMTP_PASSWORD", ""),
-}
 
 imap_worker_state = {
     "running": False,
@@ -1793,8 +1782,8 @@ def _imap_check_replies(since_date=None, limit=500, folders=None):
         conn.close()
         return 0
 
-    imap_user = IMAP_CONFIG["user"]
-    imap_pass = IMAP_CONFIG["password"]
+    imap_user = get_imap_config()["user"]
+    imap_pass = get_imap_config()["password"]
 
     if not imap_user or not imap_pass:
         raise ValueError("IMAP credentials not configured (SMTP_USER/SMTP_PASSWORD)")
@@ -1820,7 +1809,7 @@ def _imap_check_replies(since_date=None, limit=500, folders=None):
         folders = ["INBOX", "[Gmail]/All Mail"]
 
     # Connect to IMAP
-    mail = imaplib.IMAP4_SSL(IMAP_CONFIG["host"], IMAP_CONFIG["port"], timeout=30)
+    mail = imaplib.IMAP4_SSL(get_imap_config()["host"], get_imap_config()["port"], timeout=30)
     mail.login(imap_user, imap_pass)
 
     replies_found = 0
@@ -2260,7 +2249,7 @@ def scan_offers(since_date="01-Apr-2026", folders=None):
         "icloud.com", "me.com", "mail.com", "aol.com", "yandex.com", "zoho.com",
         "rediffmail.com",
     }
-    own_addr = (IMAP_CONFIG["user"] or "").strip().lower()
+    own_addr = (get_imap_config()["user"] or "").strip().lower()
 
     conn = init_db()
     domain_map = _build_domain_map(conn, GENERIC_PROVIDERS, include_applications=True)
@@ -2268,8 +2257,8 @@ def scan_offers(since_date="01-Apr-2026", folders=None):
         conn.close()
         return {"status": "ok", "offers_found": 0, "advanced": 0, "offers": []}
 
-    imap_user = IMAP_CONFIG["user"]
-    imap_pass = IMAP_CONFIG["password"]
+    imap_user = get_imap_config()["user"]
+    imap_pass = get_imap_config()["password"]
     if not imap_user or not imap_pass:
         conn.close()
         raise ValueError("IMAP credentials not configured (SMTP_USER/SMTP_PASSWORD)")
@@ -2277,7 +2266,7 @@ def scan_offers(since_date="01-Apr-2026", folders=None):
     if folders is None:
         folders = ["INBOX", "[Gmail]/All Mail"]
 
-    mail = imaplib.IMAP4_SSL(IMAP_CONFIG["host"], IMAP_CONFIG["port"], timeout=30)
+    mail = imaplib.IMAP4_SSL(get_imap_config()["host"], get_imap_config()["port"], timeout=30)
     mail.login(imap_user, imap_pass)
 
     offers = []
@@ -2428,7 +2417,7 @@ def scan_interviews(since_date="01-Apr-2026", folders=None):
         "icloud.com", "me.com", "mail.com", "aol.com", "yandex.com", "zoho.com",
         "rediffmail.com",
     }
-    own_addr = (IMAP_CONFIG["user"] or "").strip().lower()
+    own_addr = (get_imap_config()["user"] or "").strip().lower()
 
     conn = init_db()
     domain_map = _build_domain_map(conn, GENERIC_PROVIDERS, include_applications=True)
@@ -2436,8 +2425,8 @@ def scan_interviews(since_date="01-Apr-2026", folders=None):
         conn.close()
         return {"status": "ok", "interviews_found": 0, "advanced": 0, "interviews": []}
 
-    imap_user = IMAP_CONFIG["user"]
-    imap_pass = IMAP_CONFIG["password"]
+    imap_user = get_imap_config()["user"]
+    imap_pass = get_imap_config()["password"]
     if not imap_user or not imap_pass:
         conn.close()
         raise ValueError("IMAP credentials not configured (SMTP_USER/SMTP_PASSWORD)")
@@ -2446,7 +2435,7 @@ def scan_interviews(since_date="01-Apr-2026", folders=None):
         folders = ["INBOX", "[Gmail]/All Mail"]
 
     target_rank = _STAGE_RANK["interviewing"]
-    mail = imaplib.IMAP4_SSL(IMAP_CONFIG["host"], IMAP_CONFIG["port"], timeout=30)
+    mail = imaplib.IMAP4_SSL(get_imap_config()["host"], get_imap_config()["port"], timeout=30)
     mail.login(imap_user, imap_pass)
 
     interviews = []

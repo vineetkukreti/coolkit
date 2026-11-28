@@ -843,7 +843,7 @@ export default function Scraper() {
               {/* Action buttons */}
               <div className="flex items-center gap-3 flex-wrap">
                 <button
-                  onClick={() => navigate('/posts')}
+                  onClick={() => navigate('/find?tab=posts')}
                   className="flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent/90 text-white text-sm font-medium rounded-xl transition-colors"
                 >
                   <Database size={15} />
@@ -851,7 +851,7 @@ export default function Scraper() {
                   <ArrowRight size={14} />
                 </button>
                 <button
-                  onClick={() => navigate('/email')}
+                  onClick={() => navigate('/outreach?tab=email')}
                   className="flex items-center gap-2 px-5 py-2.5 bg-bg-tertiary border border-border text-fg-primary text-sm font-medium rounded-xl hover:bg-border transition-colors"
                 >
                   <Mail size={15} />

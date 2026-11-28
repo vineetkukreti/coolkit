@@ -13,8 +13,8 @@ import json
 import sqlite3
 from datetime import datetime, timedelta
 
-from config import PROFILE
-from services.ai_tools import CANDIDATE_PROFILE, _call_gemini, _parse_json_response
+from user_settings import get_profile, get_profile_context
+from services.ai_tools import _call_gemini, _parse_json_response
 
 
 def _llm_json(prompt: str, max_tokens: int = 1500, temperature: float = 0.5) -> dict:
@@ -40,7 +40,7 @@ def generate_cover_letter(jd_text: str, company: str = "", role: str = "", tone:
     prompt = f"""You write cover letters that get interviews. Write one for this candidate.
 
 ━━━ CANDIDATE ━━━
-{CANDIDATE_PROFILE}
+{get_profile_context()}
 
 ━━━ TARGET ━━━
 Company: {company or "(infer from JD)"}
@@ -72,8 +72,8 @@ Return ONLY JSON:
 
 def estimate_salary(role: str, company: str = "", location: str = "", experience_years: float | None = None) -> dict:
     if experience_years is None:
-        experience_years = PROFILE.get("experience_years", 0)
-    location = location or PROFILE.get("location", "")
+        experience_years = get_profile().get("experience_years", 0)
+    location = location or get_profile().get("location", "")
     prompt = f"""You are a compensation analyst. Estimate the market pay for this role.
 Role: {role}
 Company: {company or "(unknown / typical market)"}
@@ -107,9 +107,9 @@ def optimize_linkedin(headline: str = "", about: str = "", target_role: str = ""
     prompt = f"""You are a LinkedIn profile optimization expert (recruiter-search SEO).
 
 ━━━ CANDIDATE ━━━
-{CANDIDATE_PROFILE}
+{get_profile_context()}
 
-Target role: {target_role or PROFILE.get("current_title", "")}
+Target role: {target_role or get_profile().get("current_title", "")}
 Current headline: {headline or "(not provided)"}
 Current About section: {about or "(not provided)"}
 
@@ -133,7 +133,7 @@ Use only the candidate's real experience."""
 def mock_interview_question(company: str, role: str, round_type: str = "behavioral", asked: list | None = None) -> dict:
     prompt = f"""You are interviewing a candidate for {role} at {company}. Round: {round_type}.
 Already asked (do not repeat): {json.dumps(asked or [])}
-Candidate background: {CANDIDATE_PROFILE[:1500]}
+Candidate background: {get_profile_context()[:1500]}
 
 Return ONLY JSON: {{"question": "<one realistic interview question>", "what_good_looks_like": "<1-2 sentences>"}}"""
     return _llm_json(prompt, max_tokens=300, temperature=0.8)
@@ -281,7 +281,7 @@ def draft_email_reply(subject: str, body: str, email_type: str, from_addr: str =
     }.get(email_type, "reply helpfully and briefly")
     prompt = f"""Draft a reply from this candidate to a job-related email. Goal: {goal}.
 
-Candidate: {PROFILE.get("name", "")}, {PROFILE.get("current_title", "")}
+Candidate: {get_profile().get("name", "")}, {get_profile().get("current_title", "")}
 From: {from_addr}
 Subject: {subject}
 Email:

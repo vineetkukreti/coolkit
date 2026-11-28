@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route } from 'react-router-dom'
 import Sidebar from './components/Sidebar'
 import { ToastProvider } from './components/Toast'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -130,16 +130,6 @@ function AppShell() {
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/logs" element={<Logs />} />
 
-            {/* Redirects from old routes */}
-            <Route path="/search" element={<Navigate to="/find?tab=search" replace />} />
-            <Route path="/scraper" element={<Navigate to="/find?tab=scraper" replace />} />
-            <Route path="/posts" element={<Navigate to="/find?tab=posts" replace />} />
-            <Route path="/auto-apply" element={<Navigate to="/apply?tab=engine" replace />} />
-            <Route path="/history" element={<Navigate to="/apply?tab=history" replace />} />
-            <Route path="/email" element={<Navigate to="/outreach?tab=email" replace />} />
-            <Route path="/leads" element={<Navigate to="/outreach?tab=leads" replace />} />
-            <Route path="/analytics" element={<Navigate to="/insights?tab=analytics" replace />} />
-            <Route path="/quality" element={<Navigate to="/insights?tab=quality" replace />} />
           </Routes>
         </main>
       </div>
