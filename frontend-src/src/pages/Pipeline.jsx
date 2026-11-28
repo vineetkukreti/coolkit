@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 
 const COLUMN_PAGE = 25;   // cards rendered per kanban column before "load more"
 const LIST_PAGE = 50;     // rows per page in list view
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   GitBranch, RefreshCw, SlidersHorizontal, LayoutGrid, List,
   Mail, CheckCircle, Clock, AlertCircle, XCircle, Award, Search, X, Users, AlertTriangle, MoreHorizontal,
@@ -218,6 +218,10 @@ function KanbanCard({ lead, onClick, onStageChange }) {
       <div className="relative z-10 flex items-center gap-1">
         <CompanyScanBtn company={lead.company} />
         <ConnectionsBtn company={lead.company} />
+        <Link to={`/studio/${lead.id}`} aria-label={`Open ${lead.role || "lead"} in Apply Studio`}
+          className={`ml-auto text-xs font-medium text-text-secondary hover:text-text-primary underline underline-offset-2 rounded-sm ${FOCUS_RING}`}>
+          Apply Studio
+        </Link>
       </div>
     </div>
   );

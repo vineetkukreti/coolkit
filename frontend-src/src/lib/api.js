@@ -363,4 +363,17 @@ export const api = {
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   },
+
+  // Apply Studio (per-lead application workspace)
+  studioStart: (data) => request('/studio/start', { method: 'POST', body: JSON.stringify(data) }), // {job_id} | {url, title, company, location, jd_text}
+  studioGet: (leadId) => request(`/studio/${leadId}`),
+  studioSave: (leadId, patch) => request(`/studio/${leadId}`, { method: 'PUT', body: JSON.stringify(patch) }),
+  studioMatch: (leadId) => request(`/studio/${leadId}/match`),
+  studioResume: (leadId) => request(`/studio/${leadId}/resume`, { method: 'POST' }),
+  studioCoverLetter: (leadId, data) => request(`/studio/${leadId}/cover-letter`, { method: 'POST', body: JSON.stringify(data) }),
+  studioQuestions: (leadId, text) => request(`/studio/${leadId}/questions`, { method: 'POST', body: JSON.stringify({ text }) }),
+  studioSaveAnswers: (leadId, items) => request(`/studio/${leadId}/answers`, { method: 'POST', body: JSON.stringify({ items }) }),
+  studioAddEvidence: (text) => request('/studio/profile-evidence', { method: 'POST', body: JSON.stringify({ text }) }),
+  // Only called from the explicit "Submit" click; confirm must be literally true.
+  studioSubmit: (leadId, method) => request(`/studio/${leadId}/submit`, { method: 'POST', body: JSON.stringify({ confirm: true, method }) }),
 }

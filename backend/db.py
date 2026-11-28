@@ -289,6 +289,20 @@ CREATE TABLE IF NOT EXISTS linkedin_snapshots (
     updated_at      TEXT DEFAULT (datetime('now'))
 );
 
+-- Apply Studio: per-lead application workspace (step, JD, drafts, kit). Per-user DB.
+CREATE TABLE IF NOT EXISTS apply_studio (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    lead_id         INTEGER NOT NULL UNIQUE REFERENCES pipeline_leads(id) ON DELETE CASCADE,
+    step            TEXT DEFAULT 'match' CHECK(step IN ('match', 'resume', 'cover', 'questions', 'review')),
+    jd_text         TEXT DEFAULT '',
+    apply_url       TEXT DEFAULT '',
+    state_json      TEXT DEFAULT '{}',
+    status          TEXT DEFAULT 'draft' CHECK(status IN ('draft', 'submitting', 'applied')),
+    submitted_at    TEXT,
+    created_at      TEXT DEFAULT (datetime('now')),
+    updated_at      TEXT DEFAULT (datetime('now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_skill_mentions_skill ON skill_mentions(skill_name);
 CREATE INDEX IF NOT EXISTS idx_skill_mentions_job ON skill_mentions(job_id);
 CREATE INDEX IF NOT EXISTS idx_skill_mentions_category ON skill_mentions(category);
