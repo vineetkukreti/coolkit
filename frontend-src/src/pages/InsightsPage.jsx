@@ -1,31 +1,49 @@
-import { BarChart3, Target, Brain } from 'lucide-react'
+import { Navigate } from 'react-router-dom'
+import { BarChart3, Target, Brain, LineChart, Search } from 'lucide-react'
 import PageTabs, { useTabState } from '../components/PageTabs'
+import PageHeader from '../components/ui/PageHeader'
+import { EmptyState } from '../components/ui/States'
+import { useJourney } from '../lib/journey'
 import EmailAnalytics from './EmailAnalytics'
 import QualityDashboard from './QualityDashboard'
 import SkillsIntelligence from './SkillsIntelligence'
 
 const TABS = [
-  { key: 'analytics', label: 'Email Analytics', icon: BarChart3 },
-  { key: 'quality', label: 'Quality Scoring', icon: Target },
-  { key: 'skills', label: 'Skills Intel', icon: Brain },
+  { key: 'analytics', label: 'Email results', icon: BarChart3 },
+  { key: 'quality', label: 'Job fit', icon: Target },
+  { key: 'skills', label: 'Skills in demand', icon: Brain },
+  // Market Intel keeps its own route (/market) and ?tab= state; this tab hands off to it.
+  { key: 'market', label: 'Market', icon: LineChart },
 ]
 
 export default function InsightsPage() {
   const [tab, setTab] = useTabState('analytics')
+  const journey = useJourney()
+  // Nothing to analyse until the user has applied or sent outreach.
+  const tooEarly = !journey.loading && !journey.steps.some((s) => (s.key === 'apply' || s.key === 'outreach') && s.done)
 
   return (
     <div className="flex flex-col h-full">
-      <div className="px-10 pt-8 pb-0">
-        <h1 className="text-2xl font-semibold text-fg-primary">Insights</h1>
-        <p className="text-sm text-fg-muted mt-1">Email performance analytics & job quality scoring</p>
-        <div className="mt-4">
-          <PageTabs tabs={TABS} activeTab={tab} onTabChange={setTab} />
-        </div>
-      </div>
+      <PageHeader
+        title="Insights"
+        purpose="See what's working: which emails get replies and which jobs fit you best."
+      >
+        <PageTabs tabs={TABS} activeTab={tab} onTabChange={setTab} />
+      </PageHeader>
       <div className="flex-1 overflow-y-auto">
+        {tooEarly && (tab === 'analytics' || tab === 'quality') ? (
+          <EmptyState
+            icon={BarChart3}
+            title="Insights appear after you apply to a few jobs"
+            description="Once you've applied or emailed a few people, this page shows which jobs fit you best and which emails get replies."
+            action={{ label: 'Find jobs', to: '/find', icon: Search, primary: true }}
+          />
+        ) : (<>
         {tab === 'analytics' && <EmailAnalytics />}
         {tab === 'quality' && <QualityDashboard />}
+        </>)}
         {tab === 'skills' && <SkillsIntelligence />}
+        {tab === 'market' && <Navigate to="/market" replace />}
       </div>
     </div>
   )

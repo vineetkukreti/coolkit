@@ -5,11 +5,12 @@ import os
 
 import requests
 
-from config import RESUME_SKILLS, get_profile_context as _global_profile_context
-from user_settings import get_profile_context
+from user_settings import get_profile_context, get_resume_skills
 
-CANDIDATE_PROFILE = _global_profile_context()  # legacy constant; prompts use per-user get_profile_context()
-RESUME_SKILLS_LIST = ", ".join(RESUME_SKILLS.keys())
+
+def _skills_list() -> str:
+    """Current user's skills (career profile) as a comma list for prompts."""
+    return ", ".join(get_resume_skills().keys()) or "(not provided)"
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -50,7 +51,7 @@ def evaluate_job(jd_text: str) -> dict:
 
 ━━━ CANDIDATE PROFILE ━━━
 {get_profile_context()}
-Resume Skills (with weight): {json.dumps(RESUME_SKILLS, indent=2)}
+Candidate skills (with weight 1-5): {json.dumps(get_resume_skills(), indent=2)}
 
 ━━━ JOB DESCRIPTION ━━━
 {jd_text}
@@ -60,7 +61,7 @@ Produce a JSON object with EXACTLY this structure (no extra keys, no markdown ou
 
 {{
     "summary": {{
-        "archetype": "<role archetype, e.g. 'Backend ML Engineer'>",
+        "archetype": "<role archetype, e.g. 'Senior HR Generalist' or 'Backend Engineer'>",
         "domain": "<industry domain>",
         "seniority": "<junior/mid/senior/lead>",
         "remote": "<remote/hybrid/onsite/unknown>",
@@ -198,7 +199,7 @@ def tailor_cv(jd_text: str) -> dict:
 
 ━━━ CANDIDATE PROFILE ━━━
 {get_profile_context()}
-Resume Skills: {RESUME_SKILLS_LIST}
+Resume Skills: {_skills_list()}
 
 ━━━ JOB DESCRIPTION ━━━
 {jd_text}
@@ -248,7 +249,7 @@ def interview_prep(company: str, role: str) -> dict:
 
 ━━━ CANDIDATE ━━━
 {get_profile_context()}
-Resume Skills: {RESUME_SKILLS_LIST}
+Resume Skills: {_skills_list()}
 
 ━━━ TARGET ━━━
 Company: {company}

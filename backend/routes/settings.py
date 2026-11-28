@@ -162,8 +162,10 @@ def api_get_all_settings():
     imap = us.get_imap_config()
     nvidia_key = us.get_ai_key("nvidia")
     gemini_key = us.get_ai_key("gemini")
+    career = us.get_career_profile()
     return {
         "profile": us.get_profile(),
+        "career_profile_status": us.career_completeness(career),
         "smtp": {
             "smtp_host": smtp["host"],
             "smtp_port": int(smtp["port"]),
@@ -238,6 +240,42 @@ def api_save_search_config(req: dict, request: Request):
     return {"status": "ok", "message": "Search config saved"}
 
 
+# ─── Career profile (what the user is looking for) ─────────────────────────
+
+@router.get("/api/settings/career-profile")
+def api_get_career_profile():
+    """Current user's career profile + completeness (profile_complete, missing)."""
+    from services.career_profile import get_career_profile_response
+    return get_career_profile_response()
+
+
+@router.put("/api/settings/career-profile")
+def api_put_career_profile(req: dict, request: Request):
+    """Partial update; validates every field. 400 with `errors` on bad input."""
+    _check_settings_token(request)
+    from fastapi.responses import JSONResponse
+    from services.career_profile import update_career_profile
+    result = update_career_profile(req)
+    if result["status"] != "ok":
+        return JSONResponse(status_code=400, content=result)
+    return result
+
+
+class CareerSuggestRequest(BaseModel):
+    resume_text: str | None = None
+
+
+@router.post("/api/settings/career-profile/suggest-from-resume")
+def api_suggest_career_profile(req: CareerSuggestRequest | None = None):
+    """LLM suggestions from the uploaded resume (or `resume_text`). Not saved."""
+    from fastapi.responses import JSONResponse
+    from services.career_profile import suggest_from_resume
+    result = suggest_from_resume(req.resume_text if req else None)
+    if result["status"] != "ok":
+        return JSONResponse(status_code=400, content=result)
+    return result
+
+
 @router.post("/api/settings/test-email")
 def api_test_email():
     """Send a test email to verify SMTP config works."""
@@ -290,8 +328,10 @@ def api_upload_resume(file: UploadFile = File(...)):
 @router.get("/api/settings/resume-status")
 def api_resume_status():
     """Check if resume file exists."""
-    path = Path(us.get_profile().get("resume_path", ""))
-    exists = path.exists()
+    raw = (us.get_profile().get("resume_path") or "").strip()
+    path = Path(raw)
+    # Path("") resolves to the cwd, so an empty path must not count as uploaded.
+    exists = bool(raw) and path.is_file()
     return {
         "exists": exists,
         "filename": path.name if exists else None,

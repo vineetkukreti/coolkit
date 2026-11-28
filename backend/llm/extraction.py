@@ -11,9 +11,9 @@ from llm.client import llm, OLLAMA_MODEL, GEMINI_MODEL
 _LLM_PROMPT = (
     "Extract hiring information from this LinkedIn job post.\n"
     "Rules:\n"
-    "- role: The EXACT job title being hired for. E.g. 'AI Engineer', 'GenAI Engineer', 'ML Engineer', 'Agentic AI Engineer'. Use the title from the post.\n"
+    "- role: The EXACT job title being hired for, as written in the post (e.g. 'HR Business Partner', 'Registered Nurse', 'Account Executive', 'Software Engineer').\n"
     "- company: Company name that is hiring. Look for 'at', '@', company names before 'is hiring'. Leave empty if unclear.\n"
-    "- location: City name, 'Remote', 'Hybrid', or 'Pan India'. Extract ALL mentioned cities separated by ' / '. E.g. 'Pune / Bangalore / Remote'. Common Indian cities: Bangalore, Mumbai, Delhi, Hyderabad, Pune, Chennai, Noida, Gurgaon, Ahmedabad, Surat, Trivandrum, Gandhinagar, Kolkata. Leave empty if not mentioned.\n"
+    "- location: City name, 'Remote', 'Hybrid', or 'Pan India'. Extract ALL mentioned cities separated by ' / '. E.g. 'Pune / Bangalore / Remote' or 'London / Manchester'. Leave empty if not mentioned.\n"
     "- experience: Extract ONLY if explicitly stated. Write as '2+ years' or '3-5 years'. Look for patterns like '2–3 Years', '4-6Years', '2+ years', 'Experience: 3+'. If 'fresher' or 'entry level', write '0 years'. If NOT mentioned, leave EMPTY string. Do NOT guess.\n"
     "- work_mode: 'Remote', 'Hybrid', 'WFO' (work from office), 'On-site', or empty. Look for keywords like 'Work From Office', 'WFO', 'On-site', 'Hybrid', 'Remote'.\n"
     "Reply ONLY with valid JSON: {\"role\":\"\",\"company\":\"\",\"location\":\"\",\"experience\":\"\",\"work_mode\":\"\"}\n\n"
@@ -45,7 +45,7 @@ _DEEP_ANALYSIS_PROMPT = (
     "- tech_stack: comma-separated list of technologies/tools mentioned\n"
     "- emails: any email addresses found (including obfuscated like 'hr at company dot com')\n"
     "- apply_url: application URL if mentioned\n"
-    "- fit_score: 1-10 score. This candidate: AI Engineer, 2yr exp, healthcare AI, RAG, LLMs, Python, FastAPI\n"
+    "- fit_score: 1-10 score of how well this job fits the candidate described below (0 if no candidate profile is given)\n"
     "- fit_reasons: 2-3 short reasons why good/bad fit\n"
     "- talking_points: 2-3 specific things from this JD to mention in a cold email\n"
     "Reply ONLY with valid JSON, nothing else.\n\n"
@@ -157,7 +157,10 @@ def llm_deep_analyze(content: str) -> dict:
     if not content or len(content) < 50:
         return {}
 
-    prompt = _DEEP_ANALYSIS_PROMPT + f"Job posting:\n{content[:2000]}\n\nJSON:"
+    from user_settings import get_career_prompt_context
+    prompt = (_DEEP_ANALYSIS_PROMPT
+              + f"Candidate (per-user career profile):\n{get_career_prompt_context()}\n\n"
+              + f"Job posting:\n{content[:2000]}\n\nJSON:")
 
     # Try Ollama first
     raw = llm.call_ollama(prompt, max_tokens=400)

@@ -451,7 +451,8 @@ def scrape_posts(page, conn, max_posts: int = MAX_POSTS, on_event=None) -> list[
     STALE_SCROLL_LIMIT = 3 if large_run else 1   # scrolls per page before giving up
 
     # ── Build fresh query list (shuffled within tiers) ──
-    queries = build_smart_queries()
+    from services.search_queries import build_search_queries
+    queries = build_search_queries()  # per-user (career profile); owner → config engine
 
     # ── Track which queries yielded results to avoid re-running in future ──
     query_yield = {}  # query -> new_post_count
@@ -949,7 +950,8 @@ def scrape_hashtags(page, conn, max_posts: int = 100, on_event=None) -> list[dic
     dedup = DedupCache(conn)
     sno = 1
 
-    hashtags = list(_HASHTAG_FEEDS)
+    from services.search_queries import hashtag_feeds
+    hashtags = hashtag_feeds()  # per-user
     random.shuffle(hashtags)
 
     emit({"type": "info", "message": f"Hashtag scraper: {len(hashtags)} hashtags to browse"})
@@ -1313,7 +1315,11 @@ def scrape_jobs(page, conn, max_jobs: int = MAX_POSTS) -> list[dict]:
     seen_ids = set()
     sno = 1
 
-    for query in JOB_SEARCH_QUERIES:
+    from services.search_queries import job_search_queries, linkedin_exp_levels
+    from services.search_queries import linkedin_job_types
+    _exp_levels = linkedin_exp_levels()
+    _job_type = linkedin_job_types()
+    for query in job_search_queries():
         if len(all_jobs) >= max_jobs:
             break
 
@@ -1327,10 +1333,10 @@ def scrape_jobs(page, conn, max_jobs: int = MAX_POSTS) -> list[dict]:
             url = (
                 f"https://www.linkedin.com/jobs/search/"
                 f"?keywords={quote_plus(query)}"
-                f"&f_E={JOB_EXP_LEVELS}"
-                f"&f_JT={JOB_TYPE}"
-                f"&sortBy=DD"  # Date posted (most recent)
-                f"&start={start}"
+                + (f"&f_E={_exp_levels}" if _exp_levels else "")
+                + (f"&f_JT={_job_type}" if _job_type else "")
+                + "&sortBy=DD"  # Date posted (most recent)
+                + f"&start={start}"
             )
 
             try:

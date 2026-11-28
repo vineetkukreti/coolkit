@@ -3,7 +3,7 @@
 import re
 from datetime import datetime, timedelta
 
-from config import DOMAIN_KEYWORDS, ROLE_KEYWORDS
+from user_settings import get_career_profile, get_domain_keywords, get_role_keywords
 
 
 def parse_relative_time(text: str) -> str:
@@ -120,7 +120,7 @@ def extract_roles(text: str) -> str:
     """Return comma-separated roles detected in text via keyword matching."""
     lower = text.lower()
     found = []
-    for role, keywords in ROLE_KEYWORDS.items():
+    for role, keywords in get_role_keywords().items():
         if any(kw in lower for kw in keywords):
             found.append(role)
     return ", ".join(found) if found else "Not specified"
@@ -192,9 +192,11 @@ def extract_experience(text: str) -> str:
 
 
 def score_domain_relevance(text: str) -> str:
-    """Score how relevant a post is to healthcare/medical/clinical domain."""
+    """Score how relevant a post is to the current user's target industries.
+    Users with no industries configured always get "Low" (no bias either way;
+    smart_filter treats the dimension as neutral for them)."""
     lower = text.lower()
-    matches = sum(1 for kw in DOMAIN_KEYWORDS if kw in lower)
+    matches = sum(1 for kw in get_domain_keywords() if kw in lower)
     if matches >= 3:
         return "High"
     elif matches >= 1:
@@ -253,15 +255,19 @@ def is_feed_job_post(text: str) -> bool:
         "full-time", "full time", "part-time", "part time", "contract role",
         "remote role", "hybrid role", "onsite role",
         "years of experience", "years experience", "yoe",
-        "#hiring", "#opentowork", "#jobopening", "#techjobs", "#aijobs",
-        "#machinelearning", "#datascience", "#healthtech", "#healthcare",
-        "#genai", "#llm",
+        "#hiring", "#opentowork", "#jobopening",
     ]
+    if get_career_profile().get("_legacy"):
+        # Owner's domain hashtags (AI / healthcare) — kept for the legacy owner only.
+        soft_signals += ["#techjobs", "#aijobs", "#machinelearning", "#datascience",
+                         "#healthtech", "#healthcare", "#genai", "#llm"]
     if any(sig in lower for sig in soft_signals):
         return True
 
-    # AI/ML + healthcare role titles combined with action verbs
-    role_keywords = [
+    # Role titles combined with action verbs. Legacy owner: the AI/ML list below;
+    # everyone else: their own target roles + aliases.
+    cp = get_career_profile()
+    legacy_role_keywords = [
         "machine learning engineer", "ml engineer", "data scientist",
         "ai engineer", "deep learning", "nlp engineer", "cv engineer",
         "computer vision", "mlops", "data engineer", "applied scientist",
@@ -271,6 +277,10 @@ def is_feed_job_post(text: str) -> bool:
         "biomedical", "bioinformatics", "clinical data",
         "platform engineer", "backend engineer", "software engineer",
     ]
+    if cp.get("_legacy"):
+        role_keywords = legacy_role_keywords
+    else:
+        role_keywords = [a for aliases in get_role_keywords().values() for a in aliases]
     action_words = [
         "hiring", "opening", "role", "position", "job", "apply",
         "join", "looking for", "needed", "wanted", "seeking",

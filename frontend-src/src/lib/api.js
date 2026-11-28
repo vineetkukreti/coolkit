@@ -31,7 +31,32 @@ async function request(path, options = {}) {
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new Error(err.detail || err.message || 'Request failed')
+    const detail = typeof err.detail === 'string' ? err.detail : null
+    const e = new Error(detail || err.message || 'Request failed')
+    e.status = res.status
+    // Machine-readable code, e.g. 'ai_not_configured' or 'resume_unreadable'.
+    e.code = err.code || err.error_code || (err.detail && typeof err.detail === 'object' ? err.detail.code : undefined)
+    if (!detail && err.detail && typeof err.detail === 'object' && err.detail.message) e.message = err.detail.message
+    throw e
+  }
+  return res.json()
+}
+
+/** Multipart upload that carries the auth token (plain fetch() would drop it). */
+async function upload(path, file) {
+  const form = new FormData()
+  form.append('file', file)
+  const token = tokenStore.get()
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    body: form,
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }))
+    const e = new Error((typeof err.detail === 'string' && err.detail) || 'Upload failed')
+    e.status = res.status
+    throw e
   }
   return res.json()
 }
@@ -41,6 +66,9 @@ export const api = {
   register: (data) => request('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
   login: (data) => request('/auth/login', { method: 'POST', body: JSON.stringify(data) }),
   me: () => request('/auth/me'),
+  // Getting-started journey + feature gates. Both may 404 on older servers.
+  getJourney: () => request('/journey'),          // {steps:[{key,done}], next}
+  getCapabilities: () => request('/me/capabilities'), // {browser_automation, mailbox_configured, ai_configured, profile_complete, resume_uploaded}
 
   // Profile & stats
   getProfile: () => request('/profile'),
@@ -56,6 +84,9 @@ export const api = {
   getBrowserStatus: () => request('/browser/status'),
 
   // Manual apply/skip
+  // Save a job to the tracker (lands in Pipeline). Reuses the extension endpoint.
+  saveToPipeline: (job) => request('/pipeline/save-job', { method: 'POST', body: JSON.stringify({ title: job.title || '', company: job.company || '', url: job.url, location: job.location || '', platform: job.provider || job.platform || '', description: job.description || null, fit: job.fit ?? null }) }),
+  saveJob: (job) => request('/extension/save-job', { method: 'POST', body: JSON.stringify({ url: job.url, title: job.title || '', company: job.company || '', location: job.location || '', status: 'pending' }) }),
   markApplied: (data) => request('/apply', { method: 'POST', body: JSON.stringify(data) }),
   markSkipped: (data) => request('/skip', { method: 'POST', body: JSON.stringify(data) }),
 
@@ -112,19 +143,16 @@ export const api = {
   saveNvidia: (data) => request('/settings/nvidia', { method: 'POST', body: JSON.stringify(data) }),
   saveGemini: (data) => request('/settings/gemini', { method: 'POST', body: JSON.stringify(data) }),
   testEmail: () => request('/settings/test-email', { method: 'POST' }),
-  uploadResume: (file) => {
-    const form = new FormData()
-    form.append('file', file)
-    return fetch('/api/settings/upload-resume', { method: 'POST', body: form })
-      .then(async (res) => {
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({ detail: res.statusText }))
-          throw new Error(err.detail || 'Upload failed')
-        }
-        return res.json()
-      })
-  },
+  uploadResume: (file) => upload('/settings/upload-resume', file),
   getResumeStatus: () => request('/settings/resume-status'),
+  // Career profile (per-user job preferences). 404 => backend not deployed yet.
+  getCareerProfile: () => request('/settings/career-profile').then((r) => ({ ...r, profile: r.career_profile })),
+  saveCareerProfile: (profile) => request('/settings/career-profile', { method: 'PUT', body: JSON.stringify(profile) }).then((r) => ({ ...r, profile: r.career_profile })),
+  // Optional: parse the uploaded resume into a career-profile draft. May 404.
+  careerProfileFromResume: () => request('/settings/career-profile/suggest-from-resume', { method: 'POST', body: JSON.stringify({}) }).then((r) => ({ ...r, profile: r.suggestions })),
+  // AI provider keys. Remove = save an empty key. Test may 404 until the backend adds it.
+  removeAiKey: (provider) => request(`/settings/${provider}`, { method: 'POST', body: JSON.stringify({ api_key: '' }) }),
+  testAiProvider: (provider) => request('/settings/test-ai', { method: 'POST', body: JSON.stringify({ provider }) }),
 
   // Pipeline
   getPipeline: () => request('/pipeline'),
@@ -193,6 +221,14 @@ export const api = {
   getGoals: () => request('/goals'),
   setGoals: (goals) => request('/goals', { method: 'POST', body: JSON.stringify(goals) }),
   getAnswerBank: () => request('/answer-bank'),
+
+  // Resume Builder
+  resumeScan: () => request('/resume-builder/scan', { method: 'POST' }),
+  resumeScanStatus: () => request('/resume-builder/scan/status'),
+  resumeSnapshot: () => request('/resume-builder/snapshot'),
+  resumeSaveSnapshot: (id, snapshot) => request(`/resume-builder/snapshot/${id}`, { method: 'PUT', body: JSON.stringify({ snapshot }) }),
+  resumeRoles: () => request('/resume-builder/roles'),
+  resumeGenerate: (data) => request('/resume-builder/generate', { method: 'POST', body: JSON.stringify(data) }),
   deleteAnswer: (id) => request(`/answer-bank/${id}`, { method: 'DELETE' }),
 
   // Auto-Apply
@@ -212,18 +248,7 @@ export const api = {
   scanCompany: (company) => request('/company/scan', { method: 'POST', body: JSON.stringify({ company }) }),
   getConnections: (company) => request('/company/connections', { method: 'POST', body: JSON.stringify({ company }) }),
   getResumeVariants: () => request('/resumes/variants'),
-  uploadVariantResume: (variantName, file) => {
-    const form = new FormData()
-    form.append('file', file)
-    return fetch(`/api/resumes/variants/${variantName}/upload`, { method: 'POST', body: form })
-      .then(async (res) => {
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({ detail: res.statusText }))
-          throw new Error(err.detail || 'Upload failed')
-        }
-        return res.json()
-      })
-  },
+  uploadVariantResume: (variantName, file) => upload(`/resumes/variants/${encodeURIComponent(variantName)}/upload`, file),
   testResumeSelection: (data) => request('/resumes/test-selection', { method: 'POST', body: JSON.stringify(data) }),
 
   // Lead Enrichment
@@ -280,6 +305,23 @@ export const api = {
   refreshSkillsTrends: () => request('/skills/trends/refresh', { method: 'POST' }),
   getSkillsNews: () => request('/skills/news'),
   refreshSkillsNews: () => request('/skills/news/refresh', { method: 'POST' }),
+
+  // Market Intel (per-role, from the user's own scraped jobs)
+  getMarketRoles: () => request('/market/roles'),
+  getMarketRole: (role) => request(`/market/role?role=${encodeURIComponent(role)}`),
+  marketImproveResume: (data) => request('/market/improve-resume', { method: 'POST', body: JSON.stringify(data) }),
+  marketLearningPlan: (data) => request('/market/learning-plan', { method: 'POST', body: JSON.stringify(data) }),
+  marketWebTrends: (role) => request('/market/web-trends', { method: 'POST', body: JSON.stringify({ role }) }),
+
+  // Agent Hub
+  getAgentConnectors: () => request('/agents/connectors'),
+  saveAgentConnectors: (data) => request('/agents/connectors', { method: 'PUT', body: JSON.stringify(data) }),
+  testAgentBrowser: (data = {}) => request('/agents/connectors/test-browser', { method: 'POST', body: JSON.stringify(data) }),
+  getAgentCatalog: () => request('/agents/catalog'),
+  createAgentRun: (data) => request('/agents/runs', { method: 'POST', body: JSON.stringify(data) }),
+  getAgentRuns: (status = '') => request(`/agents/runs${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  getAgentRun: (id) => request(`/agents/runs/${id}`),
+  reviewAgentRun: (id, data) => request(`/agents/runs/${id}/review`, { method: 'POST', body: JSON.stringify(data) }),
 
   // Inbox Tracker
   scanInbox: (since) => request(`/inbox/scan${since ? '?since=' + encodeURIComponent(since) : ''}`, { method: 'POST' }),

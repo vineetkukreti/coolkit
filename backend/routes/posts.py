@@ -128,7 +128,7 @@ def api_outreach_ready():
         posts.append({
             "id": lead["id"],
             "author_name": lead["company_name"],
-            "author_headline": lead.get("industry") or "Healthcare Startup",
+            "author_headline": lead.get("industry") or "Startup",
             "author_profile": lead.get("linkedin_url") or "",
             "email": lead["email"],
             "content": lead.get("description") or "",

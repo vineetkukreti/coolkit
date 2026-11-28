@@ -3,14 +3,7 @@
 import re
 from collections import Counter
 
-# Import profile config
-try:
-    from config import RESUME_SKILLS
-    from user_settings import get_profile
-except ImportError:
-    RESUME_SKILLS = {}
-    def get_profile():
-        return {}
+from user_settings import get_career_profile
 
 
 # Common ATS-relevant section headers
@@ -19,7 +12,8 @@ ATS_SECTIONS = [
     "summary", "objective", "achievements", "publications"
 ]
 
-# Common skill categories for tech roles
+# Common skill categories for tech roles. The "domains" list is the legacy owner's;
+# other users get their own industries + skills via _skill_categories().
 SKILL_CATEGORIES = {
     "languages": ["python", "java", "javascript", "typescript", "go", "rust", "c++", "r", "sql", "scala"],
     "ml_frameworks": ["pytorch", "tensorflow", "keras", "scikit-learn", "xgboost", "huggingface", "transformers", "langchain", "llamaindex"],
@@ -36,13 +30,31 @@ for skills in SKILL_CATEGORIES.values():
     ALL_KNOWN_SKILLS.update(skills)
 
 
-def extract_jd_keywords(jd_text: str) -> dict:
+def _skill_categories(cp: dict | None) -> dict:
+    """Skill vocabulary to look for in a JD. Legacy owner: the fixed tech list.
+    Others: tech list without the owner's domain list, plus the user's own
+    industries and skills so non-tech profiles (HR, sales, nursing) are scorable."""
+    if cp is None or cp.get("_legacy"):
+        return SKILL_CATEGORIES
+    cats = {k: list(v) for k, v in SKILL_CATEGORIES.items() if k != "domains"}
+    known = {s for v in cats.values() for s in v}
+    doms = [d.lower() for d in (cp.get("domains") or []) + (cp.get("domain_keywords") or [])]
+    if doms:
+        cats["domains"] = list(dict.fromkeys(doms))
+        known.update(doms)
+    own = [s.lower() for s in (cp.get("skills") or {}) if s.lower() not in known]
+    if own:
+        cats["profile_skills"] = own
+    return cats
+
+
+def extract_jd_keywords(jd_text: str, categories: dict | None = None) -> dict:
     """Extract skills, tools, and requirements from a job description."""
     text_lower = jd_text.lower()
 
     found_skills = {}
     # Check known skills
-    for category, skills in SKILL_CATEGORIES.items():
+    for category, skills in (categories or SKILL_CATEGORIES).items():
         for skill in skills:
             # Use word boundary matching for short skills
             if len(skill) <= 3:
@@ -86,12 +98,26 @@ def compute_ats_score(jd_text: str, resume_skills: dict = None) -> dict:
     - Category coverage (15 points): skills across multiple categories
     - Experience fit (15 points): years match
     """
+    cp = get_career_profile()
     if resume_skills is None:
-        resume_skills = RESUME_SKILLS
+        resume_skills = cp.get("skills") or {}
+        if not resume_skills:
+            return {
+                "ats_score": None,
+                "verdict": "needs_setup",
+                "status": "unscored",
+                "profile_complete": False,
+                "missing_profile_fields": ["skills"],
+                "label": "Add your skills to your career profile to enable ATS scoring",
+                "matched": [],
+                "missing": [],
+                "categories_covered": [],
+                "suggestions": ["Set up your career profile (skills) in Settings."],
+            }
 
     resume_skills_lower = {k.lower(): v for k, v in resume_skills.items()}
 
-    jd_data = extract_jd_keywords(jd_text)
+    jd_data = extract_jd_keywords(jd_text, _skill_categories(cp))
     jd_skills = jd_data["skills"]  # {skill: category}
 
     if not jd_skills:
@@ -137,8 +163,8 @@ def compute_ats_score(jd_text: str, resume_skills: dict = None) -> dict:
 
     # 4. Experience fit (15 points)
     exp_years = jd_data.get("experience_years", [])
-    my_years = get_profile().get("experience_years", 0)
-    if exp_years:
+    my_years = cp.get("years_experience")
+    if exp_years and my_years not in (None, ""):
         min_req = min(exp_years)
         max_req = max(exp_years) if len(exp_years) > 1 else min_req + 2
         if min_req <= my_years <= max_req:

@@ -19,7 +19,6 @@ from dotenv import load_dotenv
 
 import dns.resolver
 
-from config import PROFILE, RESUME_SKILLS
 from db import init_db
 from services.email_ab_test import pick_variant, record_variant
 from services.referral_detector import find_connections
@@ -33,16 +32,18 @@ load_dotenv()
 
 # Per-user: resolved from the current user's settings (falls back to .env only
 # for the legacy owner). See backend/user_settings.py.
-from user_settings import get_smtp_config, get_imap_config, get_profile
+from user_settings import (get_smtp_config, get_imap_config, get_profile, get_resume_skills,
+                           get_excluded_companies, get_excluded_domains)
 
 # ───────────────────────────────────────────────
 # Email blocklist (never send outreach to these)
 # ───────────────────────────────────────────────
 
-# Domains that must never receive outreach (exact domain match only)
-_employer_domain = PROFILE.get("employer_domain", "")
+# Domains that must never receive outreach (exact domain match only).
+# Global deliverability list (bounces / rejects external mail). The current
+# user's employer and excluded companies are added per-request in
+# _is_blocked_email() from their career profile.
 BLOCKED_DOMAINS = {
-    *([_employer_domain] if _employer_domain else []),  # current employer (from profile)
     "lnkd.in",            # LinkedIn shortened URLs (not real emails)
     "hubs.li",            # HubSpot tracking URLs (not real emails)
     "oscarhealth.com",    # rejects external email
@@ -65,11 +66,9 @@ BLOCKED_DOMAINS = {
     "accentureglobalco.com",  # bounces (fake/typo Accenture domain)
 }
 
-# Company keywords — matched against company name only (word boundary, not substring)
-_employer_name = PROFILE.get("employer", "").lower()
-BLOCKED_COMPANIES = [
-    *([_employer_name] if _employer_name else []),  # current employer (from profile)
-]
+# Company keywords — matched against company name only (word boundary, not substring).
+# Global list is empty; per-user exclusions come from get_excluded_companies().
+BLOCKED_COMPANIES: list[str] = []
 
 # Keep legacy name for any external imports
 EMAIL_BLOCKLIST = list(BLOCKED_DOMAINS) + BLOCKED_COMPANIES
@@ -88,14 +87,16 @@ def _is_blocked_email(email: str, company: str = "") -> bool:
         email = email.split(",")[0].strip()
     if "@" in email:
         domain = email.rsplit("@", 1)[1]
-        if domain in BLOCKED_DOMAINS:
+        if domain in BLOCKED_DOMAINS or domain in get_excluded_domains():
             return True
 
     # Company check: only match if the keyword appears as a standalone word
     if company:
         company_lower = company.lower()
-        for kw in BLOCKED_COMPANIES:
-            if kw in company_lower.split() or kw in company_lower.replace("-", " ").replace("_", " ").split():
+        normalized = " " + " ".join(company_lower.replace("-", " ").replace("_", " ").split()) + " "
+        for kw in BLOCKED_COMPANIES + get_excluded_companies():
+            kw = " ".join(kw.lower().replace("-", " ").replace("_", " ").split())
+            if kw and f" {kw} " in normalized:
                 return True
 
     return False
@@ -287,7 +288,7 @@ def _build_email_agent_prompt():
     employer = get_profile().get("employer", "")
     linkedin = get_profile().get("linkedin", "")
     github = get_profile().get("github", "")
-    skills_summary = get_profile().get("skills_summary", ", ".join(list(RESUME_SKILLS.keys())[:15]))
+    skills_summary = get_profile().get("skills_summary") or ", ".join(list(get_resume_skills().keys())[:15])
     education = get_profile().get("education", "")
 
     # Build profile section
@@ -338,6 +339,8 @@ def _build_email_agent_prompt():
     if role_lines:
         profile_block += "\n\nCURRENT ROLE:\n" + "\n".join(role_lines)
     profile_block += project_section + achievement_section
+    from user_settings import get_career_prompt_context
+    profile_block += "\nWHAT THE CANDIDATE IS LOOKING FOR:\n" + get_career_prompt_context() + "\n"
 
     return f"""You are an AI job outreach assistant specialized in generating highly personalized, human-like recruiter emails.
 
@@ -443,7 +446,7 @@ def _build_email_input(post_data: dict) -> str:
         parts.append(f"Experience required: {post_data['experience']}")
     parts.append(f"Hiring signal: {'Strong' if post_data.get('is_hiring') else 'Weak/Unclear'}")
     if post_data.get("domain_relevance"):
-        parts.append(f"Healthcare domain relevance: {post_data['domain_relevance']}")
+        parts.append(f"Relevance to candidate's target industries: {post_data['domain_relevance']}")
     if post_data.get("links"):
         parts.append(f"Links in post: {post_data['links']}")
     if post_data.get("post_url"):
@@ -809,7 +812,7 @@ def _send_email_smtp(to_email: str, subject: str, body: str, attach_resume: bool
     html = f"""<html><body style="font-family: Arial, sans-serif; font-size: 14px; color: #333; line-height: 1.6;">
 {html_body}
 <br><br>
-<span style="color: #666; font-size: 12px;">—<br>{cfg['from_name']}<br>{get_profile().get('current_title', 'AI Engineer')}<br>{get_profile().get('linkedin', '')}</span>
+<span style="color: #666; font-size: 12px;">—<br>{cfg['from_name']}<br>{get_profile().get('current_title', '')}<br>{get_profile().get('linkedin', '')}</span>
 </body></html>"""
     text_part.attach(MIMEText(html, "html"))
     msg.attach(text_part)
@@ -817,7 +820,7 @@ def _send_email_smtp(to_email: str, subject: str, body: str, attach_resume: bool
     # Attach resume PDF if requested
     if attach_resume:
         resume_path = Path(resume_path) if resume_path else Path(get_profile().get("resume_path", ""))
-        if resume_path.exists():
+        if resume_path.is_file():
             with open(resume_path, "rb") as f:
                 pdf = MIMEApplication(f.read(), _subtype="pdf")
                 pdf.add_header("Content-Disposition", "attachment", filename=resume_path.name)
@@ -952,7 +955,7 @@ def _bulk_generate_worker(post_ids: list[int]):
                 row = {
                     "id": lead["id"],
                     "author_name": lead["company_name"],
-                    "author_headline": lead.get("industry") or "Healthcare Startup",
+                    "author_headline": lead.get("industry") or "Startup",
                     "author_profile": lead.get("linkedin_url") or "",
                     "email": lead["email"],
                     "content": lead.get("description") or "",

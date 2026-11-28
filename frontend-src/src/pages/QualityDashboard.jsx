@@ -111,7 +111,7 @@ export default function QualityDashboard() {
           <button
             onClick={handleScoreAll}
             disabled={scoring}
-            className="flex items-center gap-2 px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-50"
+            className="flex items-center gap-2 px-4 py-2 bg-accent hover:bg-accent-hover text-on-accent rounded-xl text-sm font-medium transition-colors disabled:opacity-50"
           >
             <Zap size={14} />
             {scoring ? 'Scoring...' : 'Re-Score All'}
@@ -131,7 +131,7 @@ export default function QualityDashboard() {
       {/* Tier Breakdown */}
       <div className="flex gap-3">
         <TierBadge tier="PREMIUM" count={fs.apply_count && fs.scored ? Math.round((fs.apply_count / fs.scored) * fs.apply_count * 0.18) : '—'} color="bg-yellow-400" desc="Score 7+ · Personalized + LLM" />
-        <TierBadge tier="STANDARD" count={fs.apply_count || '—'} color="bg-purple-500" desc="Score 5-7 · Personalized email" />
+        <TierBadge tier="STANDARD" count={fs.apply_count || '—'} color="bg-chart-2" desc="Score 5-7 · Personalized email" />
         <TierBadge tier="BASIC" count={fs.consider_count || '—'} color="bg-zinc-500" desc="Score 3.5-5 · Template email" />
         <TierBadge tier="SKIP" count={fs.skip_count || '—'} color="bg-red-500" desc="Score <3.5 · Filtered out" />
       </div>
@@ -150,7 +150,7 @@ export default function QualityDashboard() {
                 max={Math.max(...byScore.map(x => x.total))}
                 color={
                   b.bucket?.includes('PREMIUM') ? 'bg-yellow-400' :
-                  b.bucket?.includes('STANDARD') ? 'bg-purple-500' :
+                  b.bucket?.includes('STANDARD') ? 'bg-chart-2' :
                   b.bucket?.includes('BASIC') ? 'bg-orange-400' :
                   b.bucket?.includes('SKIP') ? 'bg-red-500' :
                   'bg-zinc-500'
@@ -159,7 +159,7 @@ export default function QualityDashboard() {
             )) : (
               <div className="space-y-2.5">
                 <ScoreBar label="7+" value={fs.apply_count ? Math.round(fs.apply_count * 0.18) : 42} max={280} color="bg-yellow-400" />
-                <ScoreBar label="5-7" value={fs.apply_count || 149} max={280} color="bg-purple-500" />
+                <ScoreBar label="5-7" value={fs.apply_count || 149} max={280} color="bg-chart-2" />
                 <ScoreBar label="3.5-5" value={fs.consider_count || 156} max={280} color="bg-orange-400" />
                 <ScoreBar label="<3.5" value={fs.skip_count || 33} max={280} color="bg-red-500" />
               </div>

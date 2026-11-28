@@ -21,8 +21,10 @@ from db import content_hash, DedupCache, post_exists
 from post_parser import (
     llm_extract, extract_roles, extract_location, extract_experience,
     extract_emails, score_domain_relevance, is_hiring_post,
-    is_good_fit, normalize_experience, DOMAIN_KEYWORDS,
+    is_good_fit, normalize_experience,
 )
+
+from services.search_queries import role_search_terms, web_search_queries
 
 console = Console()
 
@@ -105,7 +107,11 @@ def _process_job_into_post(job: dict, source: str, term: str, dedup, all_posts: 
 # Uses DuckDuckGo instead of Google to avoid CAPTCHAs
 
 def _build_search_queries() -> list[str]:
-    """Build web search queries targeting healthcare AI hiring posts."""
+    """Build web search queries from the current user's career profile.
+    The hand-tuned list below is the legacy owner's (healthcare AI)."""
+    per_user = web_search_queries()
+    if per_user is not None:
+        return per_user
     roles = [
         "clinical AI engineer", "AI engineer", "ML engineer", "GenAI engineer",
         "LLM engineer", "agentic AI", "AI/ML engineer",
@@ -302,6 +308,7 @@ def scrape_wellfound(page, conn, max_posts: int = 100, on_event=None) -> list[di
         "agentic ai engineer",
         "ml engineer clinical",
     ]
+    search_terms = role_search_terms(legacy_default=search_terms)  # per-user
 
     emit({"type": "info", "message": f"Wellfound scraper: {len(search_terms)} searches"})
 
@@ -434,6 +441,7 @@ def scrape_yc_jobs(page, conn, max_posts: int = 100, on_event=None) -> list[dict
         "agentic",
         "ml engineer",
     ]
+    search_terms = role_search_terms(legacy_default=search_terms)  # per-user
 
     emit({"type": "info", "message": f"YC Jobs scraper: {len(search_terms)} searches"})
 
@@ -556,6 +564,7 @@ def scrape_indeed(page, conn, max_posts: int = 100, on_event=None) -> list[dict]
         "Python AI developer",
         "AI Engineer English",
     ]
+    search_terms = role_search_terms(legacy_default=search_terms)  # per-user
 
     emit({"type": "info", "message": "Starting Indeed scraper (via jp.indeed.com — only unblocked domain)..."})
 
@@ -809,6 +818,7 @@ def scrape_naukri(page, conn, max_posts: int = 100, on_event=None) -> list[dict]
         "deep learning engineer", "python AI developer",
         "agentic AI engineer", "healthcare AI",
     ]
+    search_terms = role_search_terms(legacy_default=search_terms)  # per-user
 
     emit({"type": "info", "message": "Starting Naukri scraper with Scrapling..."})
 
@@ -1094,6 +1104,7 @@ def scrape_bayt(page, conn, max_posts: int = 100, on_event=None) -> list[dict]:
         "AI engineer", "machine learning", "data scientist",
         "python developer", "software engineer AI",
     ]
+    search_terms = role_search_terms(legacy_default=search_terms)  # per-user
 
     emit({"type": "info", "message": "Starting Bayt scraper..."})
 

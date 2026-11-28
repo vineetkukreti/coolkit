@@ -181,7 +181,7 @@ def api_ats_companies():
 
 @router.post("/api/ats/scan")
 def api_ats_scan():
-    """Run ATS API scan for healthcare AI jobs."""
+    """Run ATS API scan of tracked company boards, filtered by the user's target roles."""
     from services.ats_scanner import scan_all
     from db import insert_posts as _insert_posts
 

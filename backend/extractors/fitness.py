@@ -2,7 +2,11 @@
 
 import re
 
+from user_settings import get_career_profile
 
+
+# Legacy owner only (AI/ML career) — other users are matched against their own
+# career profile target roles. See _is_relevant_for_profile().
 # Roles that ARE relevant (whitelist)
 KEEP_ROLES = [
     "ai engineer", "ml engineer", "machine learning engineer",
@@ -44,8 +48,40 @@ FALSE_POSITIVE_ROLES = [
 ]
 
 
-def is_relevant_role(role: str) -> bool:
-    """Check if the role is relevant to the user's AI/ML profile.
+_GENERIC_WORDS = {"and", "or", "of", "the", "a", "an", "for", "in", "at", "to", "&", "/", "-",
+                  "senior", "junior", "sr", "jr", "lead", "head", "associate", "principal",
+                  "staff", "intern", "trainee", "i", "ii", "iii"}
+
+
+def _is_relevant_for_profile(role: str, cp: dict) -> bool:
+    """Generic relevance: the title matches a target role, an alias, or shares
+    at least half of a target role's meaningful words. No target roles → keep
+    everything (neutral; the user hasn't told us what they want)."""
+    targets = cp.get("target_roles") or []
+    if not targets:
+        return True
+    role_lower = (role or "").lower()
+    if not role_lower or role_lower in ("not specified", "n/a"):
+        return True  # unknown title: don't drop, let scoring decide
+    for t in targets:
+        if t.lower() in role_lower:
+            return True
+    for aliases in (cp.get("role_keywords") or {}).values():
+        if any(a and a.lower() in role_lower for a in aliases):
+            return True
+    rtoks = set(re.findall(r"[a-z0-9+#]+", role_lower)) - _GENERIC_WORDS
+    for t in targets:
+        ttoks = set(re.findall(r"[a-z0-9+#]+", t.lower())) - _GENERIC_WORDS
+        if ttoks and len(rtoks & ttoks) / len(ttoks) >= 0.5:
+            return True
+    return False
+
+
+def is_relevant_role(role: str, cp: dict | None = None) -> bool:
+    """Check if the role is relevant to the current user's career profile.
+
+    Non-owner users: matched against their own target roles (see
+    _is_relevant_for_profile). Legacy owner: the original AI/ML rules below.
 
     Direct keep-list matches are checked first. As a fallback, any role that
     contains a core AI/ML term (ai, ml, llm, nlp, cv, genai, machine learning,
@@ -53,6 +89,9 @@ def is_relevant_role(role: str) -> bool:
     is considered relevant, unless it also contains a strong non-technical
     false-positive signal.
     """
+    cp = cp if cp is not None else get_career_profile()
+    if not cp.get("_legacy"):
+        return _is_relevant_for_profile(role, cp)
     role_lower = role.lower()
 
     # 1. Explicit keep-list matches (e.g. "AI Engineer", "MLOps Engineer")
@@ -107,16 +146,18 @@ def experience_to_years(exp: str) -> tuple[int | None, int | None]:
 
 
 def is_good_fit(role: str, experience: str) -> tuple[bool, str]:
-    """Check if a post is a good fit (2yr AI Engineer, healthcare).
+    """Check if a post fits the current user's target roles and seniority.
     Returns (keep, reason)."""
-    if not is_relevant_role(role):
+    cp = get_career_profile()
+    if not is_relevant_role(role, cp):
         return False, f"irrelevant-role:{role[:25]}"
 
+    years = cp.get("years_experience")
     min_yr, max_yr = experience_to_years(experience)
-    if min_yr is not None:
-        if max_yr == 0:
+    if min_yr is not None and years not in (None, ""):
+        if max_yr == 0 and years >= 1:
             return False, "fresher-only"
-        if min_yr >= 6:
+        if min_yr >= years + 4:
             return False, f"too-senior:{min_yr}yr+"
 
     return True, "ok"

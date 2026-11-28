@@ -62,7 +62,7 @@ function ContactCard({ post, selected, onToggle, onEmailChange, defaultCollapsed
       <div className="flex items-center gap-3 px-4 py-3 cursor-pointer" onClick={() => setExpanded(!expanded)}>
         <button onClick={(e) => { e.stopPropagation(); onToggle(); }}
           className={`w-5 h-5 rounded flex items-center justify-center shrink-0 transition-colors ${selected ? "bg-accent" : "bg-bg-tertiary border border-border hover:border-fg-muted"}`}>
-          {selected && <Check size={13} className="text-white" />}
+          {selected && <Check size={13} className="text-on-accent" />}
         </button>
         <div className="flex-1 min-w-0 flex items-center gap-3">
           <Building2 size={14} className={alreadySent ? "text-fg-muted shrink-0" : isBank ? "text-fg-muted shrink-0" : "text-accent shrink-0"} />
@@ -148,7 +148,7 @@ function EmailCard({ email, onSubjectChange, onBodyChange, onSend, onSaveDraft, 
         </div>
         <div className="flex items-center gap-2">
           <button onClick={(e) => { e.stopPropagation(); onSaveDraft(); }} disabled={sending} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border text-fg-muted text-[11px] hover:text-fg-primary transition-colors disabled:opacity-50"><Save size={11} /> Draft</button>
-          <button onClick={(e) => { e.stopPropagation(); onSend(); }} disabled={sending} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-success text-white text-[11px] font-semibold hover:bg-success/90 transition-colors disabled:opacity-50">{sending ? <Loader2 size={11} className="animate-spin" /> : <Send size={11} />} Send</button>
+          <button onClick={(e) => { e.stopPropagation(); onSend(); }} disabled={sending} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-success-bg text-success text-[11px] font-semibold hover:bg-success/90 transition-colors disabled:opacity-50">{sending ? <Loader2 size={11} className="animate-spin" /> : <Send size={11} />} Send</button>
         </div>
       </div>
       {!collapsed && (
@@ -199,7 +199,7 @@ function SkillDemandPanel() {
   if (loading) return <div className="flex items-center justify-center py-12 text-fg-muted"><Loader2 size={16} className="animate-spin mr-2" /> Loading skill demand...</div>;
 
   const CAT_LABELS = { language: "Languages", ai_ml: "AI / ML", ml_framework: "ML Frameworks", deep_learning: "Deep Learning", backend: "Backend", frontend: "Frontend", database: "Databases", cloud: "Cloud", devops: "DevOps", data_engineering: "Data Eng", mlops: "MLOps", tools: "Tools" };
-  const CAT_COLORS = { language: "bg-blue-500/20 text-blue-400", ai_ml: "bg-purple-500/20 text-purple-400", ml_framework: "bg-pink-500/20 text-pink-400", deep_learning: "bg-red-500/20 text-red-400", backend: "bg-green-500/20 text-green-400", frontend: "bg-cyan-500/20 text-cyan-400", database: "bg-amber-500/20 text-amber-400", cloud: "bg-sky-500/20 text-sky-400", devops: "bg-orange-500/20 text-orange-400", data_engineering: "bg-emerald-500/20 text-emerald-400", mlops: "bg-violet-500/20 text-violet-400", tools: "bg-gray-500/20 text-gray-400" };
+  const CAT_COLORS = {}; // Ledger: chips are never coloured by category
 
   return (
     <div className="space-y-5">
@@ -224,7 +224,7 @@ function SkillDemandPanel() {
                   <div key={i} className="flex items-center gap-2">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between mb-0.5">
-                        <span className={`text-xs px-1.5 py-0.5 rounded ${CAT_COLORS[cat] || "bg-gray-500/20 text-gray-400"}`}>{s.skill}</span>
+                        <span className={`text-xs px-1.5 py-0.5 rounded ${CAT_COLORS[cat] || "bg-surface-2 text-text-secondary"}`}>{s.skill}</span>
                         <span className="text-[10px] text-fg-muted">{s.count} ({s.pct}%)</span>
                       </div>
                       <div className="w-full h-1 bg-bg-tertiary rounded-full overflow-hidden">
@@ -829,7 +829,7 @@ export default function PasteOutreach() {
                           Paste Once
                         </button>
                         <button onClick={startCapture} disabled={extracting}
-                          className="inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-semibold hover:bg-accent/90 transition-colors disabled:opacity-50 shadow-sm shadow-accent/20"
+                          className="inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-on-accent text-xs font-semibold hover:bg-accent-hover transition-colors disabled:opacity-50 shadow-sm shadow-accent/20"
                           title="Watch your clipboard — every copy auto-appends here">
                           <Radio size={12} />
                           Start Capture
@@ -837,7 +837,7 @@ export default function PasteOutreach() {
                       </>
                     ) : (
                       <button onClick={stopCapture}
-                        className="inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-danger text-white text-xs font-semibold hover:bg-danger/90 transition-colors shadow-sm shadow-danger/20">
+                        className="inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-danger-bg text-danger text-xs font-semibold hover:bg-danger-bg transition-colors shadow-sm shadow-danger/20">
                         <Square size={11} className="fill-current" />
                         Stop · {captureStats.accepted} captured
                       </button>
@@ -864,7 +864,7 @@ export default function PasteOutreach() {
                   </div>
                 )}
                 <textarea value={rawText} onChange={(e) => setRawText(e.target.value)} rows={16} autoFocus
-                  placeholder={"Click Start Capture, then go copy hiring posts on LinkedIn — each copy auto-appends here.\n\nOr paste manually:\n\n🚀 Company A — AI Engineer\n📩 hr@company-a.com\n---\n🔥 Company B — ML Engineer\n📩 jobs@company-b.com  · +91 98xxx xx234\n\n(Posts without an email or phone are skipped during capture.)"}
+                  placeholder={"Click Start Capture, then go copy hiring posts on LinkedIn — each copy auto-appends here.\n\nOr paste manually:\n\n🚀 Company A — Sales Manager\n📩 hr@company-a.com\n---\n🔥 Company B — Registered Nurse\n📩 jobs@company-b.com  · +1 555 010 0234\n\n(Posts without an email or phone are skipped during capture.)"}
                   className="w-full bg-bg-primary px-5 py-4 text-sm text-fg-primary placeholder:text-fg-muted/50 focus:outline-none resize-y font-mono leading-relaxed" />
               </div>
               <div className="flex items-center justify-between">
@@ -874,7 +874,7 @@ export default function PasteOutreach() {
                 <div className="flex items-center gap-2">
                   {rawText.trim() && <button onClick={() => setRawText("")} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-fg-muted text-xs hover:text-fg-primary transition-colors"><X size={12} /> Clear</button>}
                   <button onClick={handleExtract} disabled={!rawText.trim() || extracting}
-                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition-all disabled:opacity-50 shadow-lg shadow-accent/20">
+                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-accent text-on-accent text-sm font-semibold hover:bg-accent-hover transition-all disabled:opacity-50 shadow-lg shadow-accent/20">
                     {extracting ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
                     {extracting ? extractProgress : "Extract & Analyze"}
                     {!extracting && <ArrowRight size={14} />}
@@ -922,7 +922,7 @@ export default function PasteOutreach() {
               <div className="flex items-center justify-between pt-2 border-t border-border/50">
                 <button onClick={() => setStage("paste")} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-fg-muted text-sm hover:text-fg-primary transition-colors"><ArrowLeft size={13} /> Edit Posts</button>
                 <button onClick={handleGenerate} disabled={selected.size === 0 || generating}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition-all disabled:opacity-50 shadow-lg shadow-accent/20">
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-accent text-on-accent text-sm font-semibold hover:bg-accent-hover transition-all disabled:opacity-50 shadow-lg shadow-accent/20">
                   {generating ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
                   {generating ? `Generating ${genProgress.current}/${genProgress.total}...` : `Generate ${selected.size} Email${selected.size > 1 ? "s" : ""}`}
                   {!generating && <ArrowRight size={14} />}
@@ -945,7 +945,7 @@ export default function PasteOutreach() {
                     <Paperclip size={11} /> Resume
                   </label>
                   <button onClick={handleSaveAllDrafts} disabled={draftEmails.length === 0} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border text-fg-muted text-xs hover:text-fg-primary transition-colors disabled:opacity-50"><Save size={12} /> Save All</button>
-                  <button onClick={handleSendAll} disabled={draftEmails.length === 0} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-success text-white text-xs font-semibold hover:bg-success/90 transition-colors disabled:opacity-50 shadow-lg shadow-success/20"><Send size={12} /> Send All ({draftEmails.length})</button>
+                  <button onClick={handleSendAll} disabled={draftEmails.length === 0} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-success-bg text-success text-xs font-semibold hover:bg-success/90 transition-colors disabled:opacity-50 shadow-lg shadow-success/20"><Send size={12} /> Send All ({draftEmails.length})</button>
                 </div>
               </div>
               <div className="space-y-2.5">
@@ -970,7 +970,7 @@ export default function PasteOutreach() {
                 </p>
               </div>
               <div className="flex items-center gap-3">
-                <button onClick={handleReset} className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition-all shadow-lg shadow-accent/20"><ClipboardPaste size={14} /> Paste More</button>
+                <button onClick={handleReset} className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-accent text-on-accent text-sm font-semibold hover:bg-accent-hover transition-all shadow-lg shadow-accent/20"><ClipboardPaste size={14} /> Paste More</button>
                 <button onClick={() => setView("history")} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-border text-fg-secondary text-sm font-medium hover:text-fg-primary transition-colors"><History size={14} /> View History</button>
               </div>
             </div>

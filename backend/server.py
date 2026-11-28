@@ -120,6 +120,14 @@ async def catch_exceptions_middleware(request: Request, call_next):
         )
 
 
+from browser_guard import BrowserOwnerOnly, owner_only_response
+
+
+@app.exception_handler(BrowserOwnerOnly)
+async def browser_owner_only_handler(request: Request, exc: BrowserOwnerOnly):
+    return owner_only_response()
+
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     logger.error(f"Exception on {request.method} {request.url.path}: {exc}", exc_info=True)
@@ -261,6 +269,10 @@ from routes.skills_intel import router as skills_intel_router
 from routes.orchestrator import router as orchestrator_router
 from routes.copilot import router as copilot_router
 from routes.auth import router as auth_router
+from routes.resume import router as resume_router
+from routes.market import router as market_router
+from routes.agents import router as agents_router
+from routes.me import router as me_router
 
 app.include_router(auth_router)
 app.include_router(jobs_router)
@@ -276,6 +288,10 @@ app.include_router(auto_apply_router)
 app.include_router(skills_intel_router)
 app.include_router(orchestrator_router)
 app.include_router(copilot_router)
+app.include_router(resume_router)
+app.include_router(market_router)
+app.include_router(agents_router)
+app.include_router(me_router)
 
 # ───────────────────────────────────────────────
 # Auto-start IMAP reply polling on startup
@@ -318,4 +334,6 @@ def shutdown_event():
 # Serve frontend (must be last — catches all paths)
 # ───────────────────────────────────────────────
 
-app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
+# SPA fallback: deep links like /register or /pipeline return index.html.
+from spa_static import SPAStaticFiles
+app.mount("/", SPAStaticFiles(directory="frontend", html=True), name="frontend")

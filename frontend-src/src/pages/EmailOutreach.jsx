@@ -22,6 +22,7 @@ import {
   Inbox,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { EmptyState } from "../components/ui/States";
 import { useToast } from "../components/Toast";
 import FilterBar, { useFilters, applyFilters, dateRangeMatch } from "../components/FilterBar";
 
@@ -100,7 +101,7 @@ function ConfirmModal({ title, description, confirmLabel = "Confirm", cancelLabe
         <div className="px-5 py-4"><p className="text-sm text-fg-secondary leading-relaxed">{description}</p></div>
         <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-border">
           <button onClick={onCancel} className="px-4 py-2 rounded-lg border border-border text-fg-secondary text-sm hover:text-fg-primary transition-colors">{cancelLabel}</button>
-          <button onClick={onConfirm} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${danger ? "bg-danger text-white hover:bg-danger/90" : "bg-accent text-white hover:bg-accent/90"}`}>{confirmLabel}</button>
+          <button onClick={onConfirm} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${danger ? "bg-danger text-on-accent hover:bg-danger-bg" : "bg-accent text-on-accent hover:bg-accent-hover"}`}>{confirmLabel}</button>
         </div>
       </div>
     </div>
@@ -202,7 +203,7 @@ function EmailRow({ post, onGenerate, onSend, onSaveDraft, attachResume, generat
                     <Save size={12} /> Save Draft
                   </button>
                   <button onClick={handleSend} disabled={sending || !editSubject || !editBody}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors">
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-on-accent text-xs font-medium hover:bg-accent-hover disabled:opacity-50 transition-colors">
                     {sending ? <RefreshCw size={12} className="animate-spin" /> : <Send size={12} />}
                     {sending ? "Sending..." : "Send Email"}
                   </button>
@@ -408,7 +409,7 @@ export default function EmailOutreach() {
   // Queue tab filters
   const queueFilterDefs = [
     { key: 'source_type', type: 'select', label: 'Source', options: [
-      { label: 'All Sources', value: '' }, { label: 'Posts', value: 'post' }, { label: 'Startup Leads', value: 'startup_lead' },
+      { label: 'All Sources', value: '' }, { label: 'Job posts', value: 'post' }, { label: 'Startup Leads', value: 'startup_lead' },
     ], match: (item, v) => item.source_type === v },
     { key: 'email_status', type: 'select', label: 'Status', options: [
       { label: 'All Status', value: '' }, { label: 'Not Generated', value: 'pending' }, { label: 'Draft', value: 'draft' }, { label: 'Sent', value: 'sent' }, { label: 'Failed', value: 'failed' },
@@ -600,43 +601,41 @@ export default function EmailOutreach() {
     <div className="min-h-screen bg-bg-primary text-fg-primary font-sans">
       <div className="max-w-screen-xl mx-auto px-6 py-8">
         {/* Header */}
-        <div className="flex items-start justify-between mb-6">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-accent-bg"><Mail size={20} className="text-accent" /></div>
-            <div>
-              <h1 className="text-2xl font-semibold text-fg-primary">Email Outreach</h1>
-              <p className="text-sm text-fg-secondary mt-0.5">Generate, review, edit &amp; send personalized emails</p>
-            </div>
-          </div>
+        <div className="flex items-center justify-between gap-3 mb-6">
+          <p className="text-sm text-text-secondary">Write a short email to each person, review it, then send.</p>
+          <div className="flex items-center gap-2">
           <button onClick={loadPosts} disabled={loading}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-fg-secondary text-sm hover:text-fg-primary transition-colors">
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
           </button>
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border text-xs">
             <Inbox size={13} className={imapPolling ? "text-success" : "text-fg-muted"} />
-            <span className="text-fg-secondary">IMAP</span>
+            <span className="text-fg-secondary" id="auto-reply-check">Check for replies automatically</span>
             <button
+              aria-labelledby="auto-reply-check"
+              aria-pressed={imapPolling}
               onClick={async () => {
                 try {
                   if (imapPolling) {
                     await api.stopImapPolling();
                     setImapPolling(false);
-                    toast({ title: "IMAP polling stopped", type: "info" });
+                    toast({ title: "Stopped checking for replies", type: "info" });
                   } else {
                     await api.startImapPolling();
                     setImapPolling(true);
-                    toast({ title: "IMAP polling started", type: "success", description: "Checking for replies automatically" });
+                    toast({ title: "Checking for replies", type: "success", description: "Your mailbox is checked for replies every few minutes." });
                   }
                 } catch (e) {
-                  toast({ title: "IMAP toggle failed", description: e.message, type: "error" });
+                  toast({ title: "Couldn't change reply checking", description: e.message, type: "error" });
                 }
               }}
               className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
                 imapPolling ? "bg-success-bg text-success" : "bg-bg-tertiary text-fg-muted hover:text-fg-primary"
               }`}
             >
-              {imapPolling ? "ON" : "OFF"}
+              {imapPolling ? "On" : "Off"}
             </button>
+          </div>
           </div>
         </div>
 
@@ -644,16 +643,16 @@ export default function EmailOutreach() {
         <div className="grid grid-cols-4 gap-4 mb-6">
           <div className="bg-bg-secondary rounded-xl border border-border px-4 py-3">
             <div className="text-2xl font-bold text-fg-primary">{totalPosts}</div>
-            <div className="text-xs text-fg-muted mt-0.5">Ready to Email</div>
+            <div className="text-xs text-fg-muted mt-0.5">People to email</div>
             <div className="flex items-center gap-2 mt-1">
-              <span className="text-xs text-accent font-medium">{posts.filter(p => p.source_type === "post").length} posts</span>
+              <span className="text-xs text-accent font-medium">{posts.filter(p => p.source_type === "post").length} from job posts</span>
               <span className="text-xs text-fg-muted">+</span>
               <span className="text-xs text-success font-medium">{posts.filter(p => p.source_type === "startup_lead").length} companies</span>
             </div>
           </div>
           <div className="bg-bg-secondary rounded-xl border border-border px-4 py-3">
             <div className="text-2xl font-bold text-warning">{pendingCount}</div>
-            <div className="text-xs text-fg-muted mt-0.5">Not Generated</div>
+            <div className="text-xs text-fg-muted mt-0.5">No draft yet</div>
           </div>
           <div className="bg-bg-secondary rounded-xl border border-border px-4 py-3">
             <div className="text-2xl font-bold text-accent">{draftCount}</div>
@@ -782,10 +781,10 @@ export default function EmailOutreach() {
           <div className="ml-auto flex items-center gap-2">
             <button onClick={() => setBulkGenConfirm(true)} disabled={genWorker.running}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-border text-fg-secondary text-sm hover:text-fg-primary disabled:opacity-50 transition-colors">
-              <Sparkles size={14} /> Generate All
+              <Sparkles size={14} /> Write all drafts
             </button>
             <button onClick={() => setBulkSendConfirm(true)} disabled={sendWorker.running || draftCount === 0}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent/90 disabled:opacity-50 transition-colors">
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent text-on-accent text-sm font-medium hover:bg-accent-hover disabled:opacity-50 transition-colors">
               <Zap size={14} /> Send All Drafts ({draftCount})
             </button>
           </div>
@@ -797,14 +796,14 @@ export default function EmailOutreach() {
             onClick={() => setActiveTab("queue")}
             className={`px-5 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${activeTab === "queue" ? "border-accent text-accent" : "border-transparent text-fg-muted hover:text-fg-primary"}`}
           >
-            Outreach Queue
+            To email
             <span className="ml-1.5 text-xs opacity-70">({filteredPosts.length})</span>
           </button>
           <button
             onClick={() => setActiveTab("history")}
             className={`px-5 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${activeTab === "history" ? "border-accent text-accent" : "border-transparent text-fg-muted hover:text-fg-primary"}`}
           >
-            Sent History
+            Sent
             <span className="ml-1.5 text-xs opacity-70">({q ? `${filteredHistory.length}/` : ""}{history.length})</span>
           </button>
         </div>
@@ -824,7 +823,16 @@ export default function EmailOutreach() {
                   </div>
                 ))
               ) : filteredPosts.length === 0 ? (
-                <div className="px-5 py-16 text-center text-fg-muted text-sm">{q ? `No posts matching "${search}"` : "No eligible posts found."}</div>
+                q ? (
+                  <EmptyState icon={Search} title={`No one matches "${search}"`} description="Try a different name, company or role." />
+                ) : (
+                  <EmptyState
+                    icon={Mail}
+                    title="No one to email yet"
+                    description="People show up here when a job post or company you found includes a contact email."
+                    action={{ label: 'Find jobs', to: '/find', icon: Search }}
+                  />
+                )
               ) : (
                 filteredPosts.map((post) => (
                   <EmailRow key={post.id} post={post} onGenerate={handleGenerate} onSend={handleSend}
@@ -862,8 +870,8 @@ export default function EmailOutreach() {
       </div>
 
       {bulkGenConfirm && (
-        <ConfirmModal title="Generate All Emails"
-          description={`This will generate personalized emails for ${pendingCount} posts in the background. You can continue using the app while it runs. Continue?`}
+        <ConfirmModal title="Write all drafts"
+          description={`This writes a personal draft for each of the ${pendingCount} people without one. Nothing is sent until you review and send. You can continue using the app while it runs. Continue?`}
           confirmLabel={`Generate ${pendingCount} Emails`} onConfirm={handleBulkGenerate} onCancel={() => setBulkGenConfirm(false)} />
       )}
       {bulkSendConfirm && (

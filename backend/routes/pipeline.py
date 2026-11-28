@@ -41,12 +41,13 @@ def _get_db():
 # Pipeline stages
 # ───────────────────────────────────────────────
 
-PIPELINE_STAGES = ["applied", "replied", "interviewing", "offer", "rejected"]
+# "saved" = bookmarked from Discover, not yet applied (no recipient email needed).
+PIPELINE_STAGES = ["saved", "applied", "replied", "interviewing", "offer", "rejected"]
 
 # Stage progression ranking — higher rank wins. Offer is the best outcome and overrides
 # everything; rejection beats any in-progress stage. Used for forward-only auto-sync so a
 # lead is never silently downgraded, but a detected offer always advances it.
-STAGE_RANK = {"applied": 0, "replied": 1, "interviewing": 2, "rejected": 3, "offer": 4}
+STAGE_RANK = {"saved": -1, "applied": 0, "replied": 1, "interviewing": 2, "rejected": 3, "offer": 4}
 
 
 # ───────────────────────────────────────────────
@@ -253,6 +254,16 @@ class PipelineUpdateStage(BaseModel):
     stage: str
 
 
+class PipelineSaveJob(BaseModel):
+    title: str
+    company: str = ""
+    url: str
+    location: str = ""
+    platform: str = ""
+    description: str | None = None
+    fit: float | None = None
+
+
 class PipelineAddNote(BaseModel):
     lead_id: int
     content: str
@@ -269,6 +280,7 @@ def api_pipeline_list():
     rows = db_conn.execute(
         """SELECT pl.id, pl.post_id, pl.outreach_id, pl.recipient_name, pl.recipient_email,
                   pl.role, pl.company, pl.location, pl.stage, pl.source, pl.created_at, pl.updated_at,
+                  pl.job_url, pl.platform, pl.fit,
                   eo.reply_type, eo.reply_preview, eo.reply_detected_at, eo.subject as email_subject,
                   p.content as post_content, p.links as post_links, p.post_url,
                   p.author_headline, p.domain_relevance
@@ -398,7 +410,24 @@ def api_pipeline_update_stage(req: PipelineUpdateStage):
         (req.lead_id, f"Status \u2192 {req.stage.title()}", f"Moved from {old_stage} to {req.stage}"),
     )
     db_conn.commit()
+    if old_stage == "saved" and req.stage == "applied":
+        from services.saved_jobs import mark_saved_lead_applied
+        try:
+            mark_saved_lead_applied(db_conn, req.lead_id)
+        except Exception as e:  # stage move already succeeded; don't fail it
+            print(f"[pipeline] could not log application for lead {req.lead_id}: {e}")
     return {"status": "ok", "message": f"Lead moved to {req.stage}"}
+
+
+@router.post("/api/pipeline/save-job")
+def api_pipeline_save_job(req: PipelineSaveJob):
+    """Save a job from Discover as a pipeline lead in the 'saved' stage (deduped by URL)."""
+    from fastapi.responses import JSONResponse
+    from services.saved_jobs import save_job
+    result = save_job(_get_db(), req.model_dump())
+    if result.get("status") != "ok":
+        return JSONResponse(status_code=400, content=result)
+    return result
 
 
 @router.post("/api/pipeline/add-note")

@@ -2,33 +2,43 @@ import { useState, useEffect, useRef } from "react";
 
 const COLUMN_PAGE = 25;   // cards rendered per kanban column before "load more"
 const LIST_PAGE = 50;     // rows per page in list view
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   GitBranch, RefreshCw, SlidersHorizontal, LayoutGrid, List,
-  Mail, CheckCircle, Clock, AlertCircle, XCircle, Award, Search, X, Users,
+  Mail, CheckCircle, Clock, AlertCircle, XCircle, Award, Search, X, Users, AlertTriangle, MoreHorizontal,
   ChevronLeft, ChevronRight,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useToast } from "../components/Toast";
+import PageHeader from "../components/ui/PageHeader";
 import { Skeleton, EmptyState, ErrorState } from "../components/ui/States";
+import { StageBadge as UIStageBadge, StageDot } from "../components/ui/Badge";
+import Button, { FOCUS_RING } from "../components/ui/Button";
+import { FIELD_CLASS } from "../components/ui/Input";
+import { cardClass } from "../components/ui/Card";
 import FilterBar, { useFilters, applyFilters, dateRangeMatch } from "../components/FilterBar";
 
+// Pipeline stage keys mapped onto Ledger stage colours (DESIGN_SYSTEM.md §2 Stage dots).
 const STAGES = [
-  { key: "applied", label: "Applied", color: "fg-muted", dot: "bg-fg-muted" },
-  { key: "replied", label: "Replied", color: "info", dot: "bg-info" },
-  { key: "interviewing", label: "Interviewing", color: "success", dot: "bg-success" },
-  { key: "offer", label: "Offer", color: "accent", dot: "bg-accent" },
-  { key: "rejected", label: "Rejected", color: "danger", dot: "bg-danger" },
+  { key: "saved", label: "Saved", ledger: "saved" },
+  { key: "applied", label: "Applied", ledger: "applied" },
+  { key: "replied", label: "Replied", ledger: "screening" },
+  { key: "interviewing", label: "Interviewing", ledger: "interview" },
+  { key: "offer", label: "Offer", ledger: "offer" },
+  { key: "rejected", label: "Rejected", ledger: "closed" },
 ];
 
 function StageBadge({ stage }) {
   const s = STAGES.find((st) => st.key === stage) || STAGES[0];
-  return (
-    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-${s.color}-bg text-${s.color}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${s.dot}`} />
-      {s.label}
-    </span>
-  );
+  return <UIStageBadge stage={s.ledger} label={s.label} />;
+}
+
+// "Stale" = still in Applied with no update for STALE_DAYS. Heuristic from updated_at, not reply tracking.
+const STALE_DAYS = 5;
+function daysSince(dateStr) {
+  if (!dateStr) return null;
+  const t = new Date(dateStr).getTime();
+  return Number.isNaN(t) ? null : Math.floor((Date.now() - t) / 86400000);
 }
 
 function timeAgo(dateStr) {
@@ -65,7 +75,7 @@ function CompanyScanBtn({ company }) {
   return (
     <div className="relative">
       <button onClick={handleScan} disabled={loading}
-        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] text-fg-muted hover:text-accent hover:bg-accent-bg transition-colors disabled:opacity-50"
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] text-fg-muted hover:text-text-primary hover:bg-surface-2 transition-colors disabled:opacity-50"
         title="Scan company health">
         {loading ? <RefreshCw size={10} className="animate-spin" /> : <Search size={10} />}
         Scan
@@ -151,38 +161,55 @@ function KanbanCard({ lead, onClick, onStageChange }) {
     return () => document.removeEventListener('click', handleClickOutside, true);
   }, [menuOpen]);
 
+  const age = daysSince(lead.updated_at || lead.created_at);
+  const stale = lead.stage === "applied" && age !== null && age >= STALE_DAYS;
+
   return (
-    <div
-      className="cursor-pointer rounded-lg bg-bg-tertiary border border-border p-3 hover:border-fg-muted transition-colors relative"
-    >
-      <div onClick={() => onClick(lead)}>
-        <p className="text-sm font-medium text-fg-primary truncate">{lead.role || "Unknown Role"}</p>
-        <p className="text-xs text-fg-muted mt-0.5 truncate">{lead.company || "—"}</p>
-        <p className="text-xs text-fg-muted truncate">{lead.recipient_name || lead.recipient_email}</p>
-      </div>
-      <div className="flex items-center justify-between mt-2">
-        {/* Clickable stage badge to change stage */}
-        <div className="relative" ref={menuRef}>
-          <button onClick={(e) => { e.stopPropagation(); setMenuOpen(!menuOpen); }}>
-            <StageBadge stage={lead.stage} />
+    <div className="group relative rounded-lg bg-surface border border-border p-3 flex flex-col gap-1.5 hover:border-text-tertiary transition-colors focus-within:border-text-tertiary">
+      <div className="flex items-center gap-2 min-w-0">
+        <span className="text-xs text-text-secondary truncate flex-1">{lead.company || "—"}</span>
+        {/* Move-to menu: keyboard-reachable alternative to drag (§6.7) */}
+        <div className="relative shrink-0" ref={menuRef}>
+          <button
+            type="button"
+            aria-label={`Move ${lead.role || "lead"} to another stage`}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={(e) => { e.stopPropagation(); setMenuOpen(!menuOpen); }}
+            className={`h-6 w-6 inline-flex items-center justify-center rounded-md text-text-secondary hover:bg-surface-2 hover:text-text-primary opacity-0 group-hover:opacity-100 focus-visible:opacity-100 ${menuOpen ? "opacity-100" : ""} ${FOCUS_RING}`}
+          >
+            <MoreHorizontal size={14} aria-hidden="true" />
           </button>
           {menuOpen && (
-            <div className="absolute left-0 top-full mt-1 bg-bg-secondary border border-border rounded-lg shadow-xl z-30 py-1 w-36"
+            <div role="menu" className="absolute right-0 top-full mt-1 bg-surface border border-border rounded-lg shadow-md z-30 p-1 w-40"
               onClick={(e) => e.stopPropagation()}>
               {STAGES.filter((s) => s.key !== lead.stage).map((s) => (
-                <button key={s.key}
+                <button key={s.key} type="button" role="menuitem"
                   onClick={() => { onStageChange(lead.id, s.key); setMenuOpen(false); }}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-fg-secondary hover:bg-bg-tertiary transition-colors">
-                  <span className={`w-1.5 h-1.5 rounded-full ${s.dot}`} />
+                  className={`w-full flex items-center gap-2 h-8 px-2.5 rounded-md text-sm text-text-secondary hover:bg-surface-2 hover:text-text-primary ${FOCUS_RING}`}>
+                  <StageDot stage={s.ledger} />
                   Move to {s.label}
                 </button>
               ))}
             </div>
           )}
         </div>
-        <span className="text-xs text-fg-muted">{timeAgo(lead.updated_at || lead.created_at)}</span>
       </div>
-      <div className="flex items-center gap-1 mt-2">
+      <button type="button" onClick={() => onClick(lead)}
+        className={`text-left text-sm font-medium text-text-primary line-clamp-2 rounded-sm ${FOCUS_RING} after:absolute after:inset-0 after:content-['']`}>
+        {lead.role || "Unknown Role"}
+      </button>
+      <div className="flex items-center gap-2 text-xs text-text-tertiary min-w-0">
+        {stale ? (
+          <span className="inline-flex items-center gap-1 text-text-secondary">
+            <AlertTriangle size={12} aria-hidden="true" className="text-warning" />
+            No reply · {age}d
+          </span>
+        ) : (
+          <span className="truncate">{lead.recipient_name || lead.recipient_email || timeAgo(lead.updated_at || lead.created_at)}</span>
+        )}
+      </div>
+      <div className="relative z-10 flex items-center gap-1">
         <CompanyScanBtn company={lead.company} />
         <ConnectionsBtn company={lead.company} />
       </div>
@@ -207,17 +234,15 @@ function KanbanColumn({ stage, leads, onCardClick, onStageChange }) {
   };
 
   return (
-    <div className="flex-1 min-w-[220px] bg-bg-secondary rounded-lg border border-border flex flex-col overflow-hidden">
-      <div className="flex items-center justify-between px-3.5 py-3 border-b border-border">
-        <div className="flex items-center gap-2">
-          <span className={`w-2 h-2 rounded-full ${s.dot}`} />
-          <span className="text-sm font-medium text-fg-primary">{stage.label}</span>
-        </div>
-        <span className="text-xs text-fg-muted bg-bg-tertiary rounded-full px-2 py-0.5">{colLeads.length}</span>
+    <section aria-label={`${stage.label}, ${colLeads.length} leads`} className="flex-1 min-w-[220px] flex flex-col overflow-hidden">
+      <div className="flex items-center gap-2 h-7 px-1 mb-2">
+        <StageDot stage={s.ledger} />
+        <h3 className="text-sm font-semibold text-text-primary">{stage.label}</h3>
+        <span className="text-xs text-text-secondary tabular-nums">{colLeads.length}</span>
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2" onScroll={onScroll}>
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-2" onScroll={onScroll}>
         {colLeads.length === 0 ? (
-          <div className="text-center py-8 text-xs text-fg-muted">No leads</div>
+          <div className="text-center py-8 text-xs text-text-tertiary">No leads</div>
         ) : (
           <>
             {visible.map((lead) => (
@@ -225,8 +250,9 @@ function KanbanColumn({ stage, leads, onCardClick, onStageChange }) {
             ))}
             {remaining > 0 && (
               <button
+                type="button"
                 onClick={() => setShown((n) => n + COLUMN_PAGE)}
-                className="w-full py-2 text-xs font-medium text-fg-muted hover:text-accent rounded-lg border border-dashed border-border"
+                className={`w-full h-8 text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-surface rounded-md border border-dashed border-border ${FOCUS_RING}`}
               >
                 Show {Math.min(COLUMN_PAGE, remaining)} more · {remaining} left
               </button>
@@ -234,7 +260,7 @@ function KanbanColumn({ stage, leads, onCardClick, onStageChange }) {
           </>
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -249,7 +275,7 @@ function ListRow({ lead, onClick }) {
           <span className="text-sm font-medium text-fg-primary truncate">{lead.role || "Unknown Role"}</span>
           {lead.company && <span className="text-xs text-fg-muted">@ {lead.company}</span>}
         </div>
-        <p className="text-xs text-fg-muted mt-0.5 truncate">{lead.recipient_name} &mdash; {lead.recipient_email}</p>
+        <p className="text-xs text-fg-muted mt-0.5 truncate">{[lead.recipient_name, lead.recipient_email || (lead.stage === "saved" ? "Saved from Discover" : "")].filter(Boolean).join(" — ")}</p>
       </div>
       <StageBadge stage={lead.stage} />
       <div className="flex items-center gap-1 shrink-0">
@@ -273,11 +299,13 @@ export default function Pipeline() {
   const [syncing, setSyncing] = useState(false);
   const [search, setSearch] = useState("");
 
+  const [urlParams] = useSearchParams();
+  const initialStage = STAGES.some((s) => s.key === urlParams.get("stage")) ? urlParams.get("stage") : "";
   const pipelineFilterDefs = [
     { key: 'stage', type: 'select', label: 'Stage', options: [
       { label: 'All Stages', value: '' },
       ...STAGES.map(s => ({ label: s.label, value: s.key })),
-    ], match: (item, v) => item.stage === v },
+    ], match: (item, v) => item.stage === v, defaultValue: initialStage },
     { key: 'date_range', type: 'dateRange', match: dateRangeMatch('created_at') },
   ];
   const pipelineFilters = useFilters(pipelineFilterDefs);
@@ -347,45 +375,39 @@ export default function Pipeline() {
   const pagedLeads = filteredLeads.slice(page * LIST_PAGE, (page + 1) * LIST_PAGE);
 
   return (
-    <div className="min-h-screen bg-bg-primary text-fg-primary font-sans">
+    <div className="min-h-screen bg-bg text-text-primary">
       <div className="max-w-screen-xl mx-auto px-6 py-8">
         {/* Header */}
-        <div className="flex items-start justify-between mb-6">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-accent-bg"><GitBranch size={20} className="text-accent" /></div>
-            <div>
-              <h1 className="text-2xl font-semibold text-fg-primary">Pipeline Tracker</h1>
-              <p className="text-sm text-fg-secondary mt-0.5">Track every application from first contact to final outcome.</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button onClick={handleSync} disabled={syncing}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-fg-secondary text-sm hover:text-fg-primary transition-colors disabled:opacity-50">
-              <RefreshCw size={14} className={syncing ? "animate-spin" : ""} />
-              {syncing ? "Syncing..." : "Sync Emails"}
-            </button>
+        <PageHeader
+          className="!px-0 !pt-0 mb-6"
+          title="Pipeline"
+          purpose="Every job you saved or applied to, from saved to offer."
+          actions={<>
+            <Button icon={RefreshCw} loading={syncing} onClick={handleSync}>
+              {syncing ? "Syncing…" : "Sync emails"}
+            </Button>
             {/* View toggle */}
-            <div className="flex rounded-lg border border-border overflow-hidden">
-              <button onClick={() => setView("board")}
-                className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors ${view === "board" ? "bg-accent-bg text-accent" : "text-fg-muted hover:text-fg-primary"}`}>
+            <div className="flex rounded-md border border-border overflow-hidden">
+              <button type="button" aria-pressed={view === "board"} onClick={() => setView("board")}
+                className={`flex items-center gap-1.5 h-8 px-3 text-xs font-medium transition-colors ${FOCUS_RING} ${view === "board" ? "bg-accent-subtle text-text-primary" : "bg-surface text-text-secondary hover:text-text-primary"}`}>
                 <LayoutGrid size={13} /> Board
               </button>
-              <button onClick={() => setView("list")}
-                className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors ${view === "list" ? "bg-accent-bg text-accent" : "text-fg-muted hover:text-fg-primary"}`}>
+              <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}
+                className={`flex items-center gap-1.5 h-8 px-3 text-xs font-medium transition-colors ${FOCUS_RING} ${view === "list" ? "bg-accent-subtle text-text-primary" : "bg-surface text-text-secondary hover:text-text-primary"}`}>
                 <List size={13} /> List
               </button>
             </div>
-          </div>
-        </div>
+          </>}
+        />
 
         {/* Search */}
         <div className="relative mb-4">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
-          <input type="text" placeholder="Search leads — name, company, role, email..."
+          <input type="text" aria-label="Search leads" placeholder="Search leads — name, company, role, email..."
             value={search} onChange={(e) => { setSearch(e.target.value); setListPage(0); }}
-            className="w-full bg-bg-secondary border border-border text-fg-primary text-sm rounded-lg pl-9 pr-4 py-2.5 focus:outline-none focus:ring-1 focus:ring-accent placeholder:text-fg-muted" />
+            className={`h-9 pl-9 pr-9 ${FIELD_CLASS}`} />
           {search && (
-            <button onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-muted hover:text-fg-primary">
+            <button type="button" aria-label="Clear search" onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-muted hover:text-fg-primary">
               <X size={14} />
             </button>
           )}
@@ -404,21 +426,24 @@ export default function Pipeline() {
           />
         </div>
 
-        {/* Stats */}
-        <div className="grid grid-cols-5 gap-3 mb-6">
+        {/* Stats: neutral numbers, the stage dot carries the colour */}
+        <dl className={cardClass("grid grid-cols-6 divide-x divide-border-subtle mb-6", false)}>
           {[
-            { label: "Total Tracked", value: stats.total || 0, bg: "bg-bg-secondary", color: "text-fg-primary" },
-            { label: "Interviewing", value: stats.interviewing || 0, bg: "bg-success-bg", color: "text-success" },
-            { label: "Replied", value: stats.replied || 0, bg: "bg-info-bg", color: "text-info" },
-            { label: "Pending", value: stats.applied || 0, bg: "bg-warning-bg", color: "text-warning" },
-            { label: "Rejected", value: stats.rejected || 0, bg: "bg-danger-bg", color: "text-danger" },
-          ].map((s, i) => (
-            <div key={i} className={`${s.bg} rounded-lg border border-border px-4 py-3`}>
-              <p className={`text-xs font-medium ${s.color} opacity-80`}>{s.label}</p>
-              <p className={`text-2xl font-bold font-mono ${s.color}`}>{s.value}</p>
+            { label: "Total tracked", value: stats.total || 0 },
+            { label: "Saved", value: stats.saved || 0, stage: "saved" },
+            { label: "Interviewing", value: stats.interviewing || 0, stage: "interview" },
+            { label: "Replied", value: stats.replied || 0, stage: "screening" },
+            { label: "Pending", value: stats.applied || 0, stage: "applied" },
+            { label: "Rejected", value: stats.rejected || 0, stage: "closed" },
+          ].map((s) => (
+            <div key={s.label} className="px-5 py-4">
+              <dt className="flex items-center gap-1.5 text-xs font-medium text-text-secondary">
+                {s.stage && <StageDot stage={s.stage} />}{s.label}
+              </dt>
+              <dd className="mt-1 text-2xl font-semibold text-text-primary tabular-nums">{s.value}</dd>
             </div>
           ))}
-        </div>
+        </dl>
 
         {/* Content */}
         {loading ? (
@@ -428,9 +453,10 @@ export default function Pipeline() {
         ) : leads.length === 0 ? (
           <EmptyState
             icon={GitBranch}
-            title="No applications in your pipeline yet"
-            description='Sync your sent emails to import them, or save a job from Discover.'
-            action={{ label: syncing ? 'Syncing…' : 'Sync now', icon: RefreshCw, onClick: handleSync, disabled: syncing }}
+            title="Your pipeline is empty"
+            description="Save jobs from Discover and they'll appear here. Already applied or emailed people? Sync your sent emails to bring them in."
+            action={{ label: 'Find jobs', to: '/find', icon: Search, primary: true }}
+            secondaryAction={{ label: syncing ? 'Syncing…' : 'Sync sent emails', icon: RefreshCw, onClick: handleSync, disabled: syncing }}
           />
         ) : view === "board" ? (
           /* Kanban Board */

@@ -1,568 +1,350 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Check, Upload, Loader2, FileText, Target, Mail, Compass, X, ChevronRight, Sparkles, CheckCircle2 } from 'lucide-react'
 import { api } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { useToast } from './Toast'
+import { useCapabilities } from '../lib/capabilities'
+import { ChipsInput, SelectField, TextField, BTN_PRIMARY, BTN_SECONDARY, FOCUS } from './settings/ui'
 import {
-  Bot, Search, Mail, AlertTriangle, CheckCircle, Check,
-  Loader2, Monitor, LogIn, RefreshCw, ChevronRight, Sparkles,
-} from 'lucide-react'
+  EMPTY_CAREER_PROFILE, SENIORITY, REMOTE_PREFS, CURRENCIES, INDUSTRY_SUGGESTIONS,
+  normalizeCareerProfile, serializeCareerProfile,
+} from './settings/careerProfile'
 
-const STORAGE_KEY = 'jobautomate_setup_complete'
+const dismissKey = (uid) => `coolkit_onboarding_dismissed_${uid ?? 'anon'}`
 
-// ─── useSetupCheck hook ──────────────────────────────────────────────────────
+// ─── Gate: show for users whose career profile is incomplete ─────────────────
 
-export function useSetupCheck() {
-  const [needsSetup, setNeedsSetup] = useState(false)
-  const [isChecking, setIsChecking] = useState(true)
+export function useOnboardingGate() {
+  const { user } = useAuth()
+  const uid = user?.id ?? user?.email
+  const [state, setState] = useState({ show: false, checking: true, profile: null, apiMissing: false })
 
   useEffect(() => {
-    const completed = localStorage.getItem(STORAGE_KEY) === 'true'
-    if (completed) {
-      setNeedsSetup(false)
-      setIsChecking(false)
-      return
-    }
-
-    api.getProfile()
-      .then((profile) => {
-        const hasProfile = profile && profile.name
-        setNeedsSetup(!hasProfile)
+    if (!user) return
+    if (localStorage.getItem(dismissKey(uid)) === 'true') { setState({ show: false, checking: false }); return }
+    let cancelled = false
+    api.getCareerProfile()
+      .then((res) => { if (!cancelled) setState({ show: res.profile_complete === false, checking: false, profile: res.profile, apiMissing: false }) })
+      .catch(async (e) => {
+        if (cancelled) return
+        if (e.status !== 404) { setState({ show: false, checking: false }); return }
+        // Career-profile API not deployed yet: fall back to "has a name?" check.
+        const p = await api.getProfile().catch(() => null)
+        if (!cancelled) setState({ show: !p?.name, checking: false, profile: null, apiMissing: true })
       })
-      .catch(() => {
-        setNeedsSetup(true)
-      })
-      .finally(() => setIsChecking(false))
-  }, [])
+    return () => { cancelled = true }
+  }, [user, uid])
 
-  const markComplete = () => {
-    localStorage.setItem(STORAGE_KEY, 'true')
-    setNeedsSetup(false)
-  }
+  const dismiss = useCallback(() => {
+    localStorage.setItem(dismissKey(uid), 'true')
+    setState((s) => ({ ...s, show: false }))
+  }, [uid])
 
-  const resetSetup = () => {
-    localStorage.removeItem(STORAGE_KEY)
-    setNeedsSetup(true)
-  }
-
-  return { needsSetup, isChecking, markComplete, resetSetup }
+  return { ...state, dismiss }
 }
 
-// ─── Step indicator ──────────────────────────────────────────────────────────
+// ─── Progress ────────────────────────────────────────────────────────────────
 
-const STEPS = ['Welcome', 'Profile', 'LinkedIn', 'All Set']
+const STEPS = [
+  { label: 'Resume', icon: FileText },
+  { label: 'Targets', icon: Target },
+  { label: 'Connect', icon: Mail },
+  { label: 'First jobs', icon: Compass },
+]
 
-function StepIndicator({ current }) {
+function Progress({ current }) {
   return (
-    <div className="flex items-center justify-center gap-0 mb-8">
-      {STEPS.map((label, idx) => {
-        const done = idx < current
-        const active = idx === current
+    <ol className="flex items-center gap-2 mb-8" aria-label="Setup progress">
+      {STEPS.map(({ label }, i) => {
+        const done = i < current
+        const active = i === current
         return (
-          <div key={label} className="flex items-center">
-            {/* Circle */}
-            <div className="flex flex-col items-center gap-1">
-              <div
-                className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all duration-300 ${
-                  done
-                    ? 'bg-accent text-fg-inverse'
-                    : active
-                    ? 'bg-accent text-fg-inverse ring-4 ring-accent/20'
-                    : 'bg-bg-tertiary text-fg-muted border border-border'
-                }`}
-              >
-                {done ? <Check size={14} /> : idx + 1}
-              </div>
-              <span
-                className={`text-xs font-medium ${
-                  active ? 'text-fg-primary' : done ? 'text-accent' : 'text-fg-muted'
-                }`}
-              >
-                {label}
-              </span>
-            </div>
-            {/* Connector line */}
-            {idx < STEPS.length - 1 && (
-              <div
-                className={`w-16 h-px mx-1 mb-5 transition-all duration-300 ${
-                  idx < current ? 'bg-accent' : 'bg-border'
-                }`}
-              />
-            )}
-          </div>
+          <li key={label} className="flex-1" aria-current={active ? 'step' : undefined}>
+            <div className={`h-1 rounded-full ${done || active ? 'bg-accent' : 'bg-border'}`} />
+            <p className={`mt-2 text-xs flex items-center gap-1 ${active ? 'text-text-primary font-medium' : 'text-text-secondary'}`}>
+              {done && <Check size={12} aria-hidden="true" className="text-text-tertiary" />}
+              <span className="sr-only">Step {i + 1}: </span>{label}
+            </p>
+          </li>
         )
       })}
-    </div>
+    </ol>
   )
 }
 
-// ─── Step 1: Welcome ─────────────────────────────────────────────────────────
+// ─── Step 1: Resume ──────────────────────────────────────────────────────────
 
-function StepWelcome({ onNext }) {
-  const [accepted, setAccepted] = useState(false)
+function StepResume({ onNext, onAutofill, onLeave }) {
+  const { toast } = useToast()
+  const fileRef = useRef(null)
+  const [status, setStatus] = useState(null)
+  const [uploading, setUploading] = useState(false)
+  const [autofill, setAutofill] = useState('idle') // idle | running | done | heuristic | unavailable | no_ai | unreadable | failed
 
-  const features = [
-    { icon: Bot, label: 'Auto-Apply to jobs', desc: 'Automatically apply to hundreds of matching positions' },
-    { icon: Search, label: 'Scrape hiring posts', desc: 'Find hidden opportunities from LinkedIn posts' },
-    { icon: Mail, label: 'AI email outreach', desc: 'Craft personalised cold emails to hiring managers' },
-  ]
+  useEffect(() => { api.getResumeStatus().then(setStatus).catch(() => setStatus({ exists: false })) }, [])
 
-  return (
-    <div className="flex flex-col gap-6">
-      <div className="text-center">
-        <div className="w-14 h-14 bg-accent-bg rounded-2xl flex items-center justify-center mx-auto mb-4">
-          <Sparkles size={28} className="text-accent" />
-        </div>
-        <h2 className="text-2xl font-bold text-fg-primary mb-2">Welcome to coolkit</h2>
-        <p className="text-fg-secondary text-sm">
-          Automate your job search on LinkedIn with AI-powered tools
-        </p>
-      </div>
+  async function onFile(file) {
+    if (!file) return
+    if (!file.name.toLowerCase().endsWith('.pdf')) { toast({ title: 'Please upload a PDF', type: 'error' }); return }
+    setUploading(true)
+    try {
+      const r = await api.uploadResume(file)
+      setStatus({ exists: true, filename: r.filename || file.name })
+      toast({ title: 'Resume uploaded', type: 'success' })
+    } catch (e) {
+      toast({ title: 'Upload failed', description: e.message, type: 'error' })
+    } finally { setUploading(false) }
+  }
 
-      <div className="flex flex-col gap-3">
-        {features.map(({ icon: Icon, label, desc }) => (
-          <div key={label} className="flex items-start gap-3 p-3 rounded-xl bg-bg-tertiary border border-border">
-            <div className="w-8 h-8 rounded-lg bg-accent-bg flex items-center justify-center shrink-0 mt-0.5">
-              <Icon size={16} className="text-accent" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-fg-primary">{label}</p>
-              <p className="text-xs text-fg-secondary mt-0.5">{desc}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Disclaimer */}
-      <div className="p-4 rounded-xl bg-warning-bg border border-warning/30 flex gap-3">
-        <AlertTriangle size={18} className="text-warning shrink-0 mt-0.5" />
-        <div>
-          <p className="text-sm font-semibold text-warning mb-1">Important Disclaimer</p>
-          <p className="text-xs text-fg-secondary leading-relaxed">
-            This tool automates LinkedIn actions which may violate LinkedIn's Terms of Service.
-            Use at your own risk. We recommend conservative safety limits to protect your account.
-          </p>
-        </div>
-      </div>
-
-      {/* Checkbox */}
-      <label className="flex items-center gap-3 cursor-pointer select-none group">
-        <div
-          className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all ${
-            accepted ? 'bg-accent border-accent' : 'bg-bg-tertiary border-border group-hover:border-border-light'
-          }`}
-          onClick={() => setAccepted((v) => !v)}
-        >
-          {accepted && <Check size={12} className="text-fg-inverse" />}
-        </div>
-        <input
-          type="checkbox"
-          className="sr-only"
-          checked={accepted}
-          onChange={(e) => setAccepted(e.target.checked)}
-        />
-        <span className="text-sm text-fg-secondary">I understand and accept the risks</span>
-      </label>
-
-      <button
-        onClick={onNext}
-        disabled={!accepted}
-        className="w-full py-3 rounded-xl bg-accent text-fg-inverse font-semibold text-sm
-          hover:bg-accent-dim transition-colors disabled:opacity-40 disabled:cursor-not-allowed
-          flex items-center justify-center gap-2"
-      >
-        I understand, let's go
-        <ChevronRight size={16} />
-      </button>
-    </div>
-  )
-}
-
-// ─── Step 2: Profile Setup ───────────────────────────────────────────────────
-
-function StepProfile({ onNext, onBack }) {
-  const [profile, setProfile] = useState({ name: '', email: '', phone: '', current_title: '' })
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    api.getProfile()
-      .then((data) => {
-        if (data) {
-          setProfile({
-            name: data.name || '',
-            email: data.email || '',
-            phone: data.phone || '',
-            current_title: data.current_title || '',
-          })
-        }
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [])
-
-  const fields = [
-    { key: 'name', label: 'Full Name', placeholder: 'Your full name', type: 'text' },
-    { key: 'email', label: 'Email Address', placeholder: 'you@example.com', type: 'email' },
-    { key: 'phone', label: 'Phone Number', placeholder: '+91 XXXXX XXXXX', type: 'tel' },
-    { key: 'current_title', label: 'Current Job Title', placeholder: 'e.g. Software Engineer', type: 'text' },
-  ]
-
-  const isValid = profile.name.trim() && profile.email.trim()
+  async function runAutofill() {
+    setAutofill('running')
+    try {
+      const r = await api.careerProfileFromResume()
+      if (r?.profile) onAutofill(normalizeCareerProfile(r.profile))
+      // method:"heuristic" = filled by keyword matching (no AI). Still useful, needs a closer look.
+      setAutofill(r?.method === 'heuristic' ? 'heuristic' : 'done')
+    } catch (e) {
+      if (e.code === 'ai_not_configured') setAutofill('no_ai')
+      else if (e.code === 'resume_unreadable' || e.code === 'resume_missing') setAutofill('unreadable')
+      else setAutofill(e.status === 404 || e.status === 405 ? 'unavailable' : 'failed')
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h2 className="text-xl font-bold text-fg-primary mb-1">Profile Setup</h2>
-        <p className="text-sm text-fg-secondary">
-          These details are used when applying to jobs. You can always update them later in Settings.
-        </p>
+        <h2 className="text-xl font-semibold text-text-primary">Start with your resume</h2>
+        <p className="text-sm text-text-secondary mt-1">We use it to apply for you and to write outreach in your voice.</p>
       </div>
 
-      {loading ? (
-        <div className="flex items-center justify-center py-10">
-          <Loader2 size={24} className="text-accent animate-spin" />
-        </div>
-      ) : (
-        <div className="flex flex-col gap-4">
-          {fields.map(({ key, label, placeholder, type }) => (
-            <div key={key}>
-              <label className="block text-xs font-semibold text-fg-secondary uppercase tracking-wide mb-1.5">
-                {label}
-                {(key === 'name' || key === 'email') && (
-                  <span className="text-danger ml-1">*</span>
-                )}
-              </label>
-              <input
-                type={type}
-                value={profile[key]}
-                onChange={(e) => setProfile((prev) => ({ ...prev, [key]: e.target.value }))}
-                placeholder={placeholder}
-                className="w-full px-3.5 py-2.5 rounded-lg bg-bg-tertiary border border-border text-fg-primary
-                  text-sm placeholder:text-fg-muted focus:outline-none focus:border-accent focus:ring-1
-                  focus:ring-accent/20 transition-colors"
-              />
-            </div>
-          ))}
+      <div className="rounded-xl border border-dashed border-border bg-surface-2 p-6 text-center">
+        {status === null ? (
+          <Loader2 size={20} className="animate-spin text-text-secondary mx-auto" aria-label="Checking resume" />
+        ) : status.exists ? (
+          <div className="flex items-center justify-center gap-2 text-sm text-text-primary">
+            <CheckCircle2 size={18} aria-hidden="true" className="text-success" /> {status.filename || 'Resume uploaded'}
+          </div>
+        ) : (
+          <p className="text-sm text-text-secondary">PDF, up to a few MB</p>
+        )}
+        <input ref={fileRef} type="file" accept=".pdf,application/pdf" className="sr-only" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = '' }} />
+        <button type="button" className={`${status?.exists ? BTN_SECONDARY : BTN_PRIMARY} mt-4`} disabled={uploading} onClick={() => fileRef.current?.click()}>
+          {uploading ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Upload size={14} aria-hidden="true" />}
+          {status?.exists ? 'Replace resume' : 'Upload resume'}
+        </button>
+      </div>
+
+      {status?.exists && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className={BTN_SECONDARY} onClick={runAutofill} disabled={autofill === 'running' || autofill === 'done' || autofill === 'heuristic'}>
+            {autofill === 'running' ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
+            {autofill === 'running' ? 'Reading your resume…' : 'Autofill my targets from resume'}
+          </button>
+          <span role="status" className="text-xs text-text-secondary">
+            {autofill === 'done' && 'Done. Review the suggestions on the next step.'}
+            {autofill === 'heuristic' && 'Filled in from keywords in your resume. Please check the suggestions on the next step.'}
+            {autofill === 'unavailable' && 'Autofill isn\'t available yet. You can fill targets in by hand.'}
+            {autofill === 'no_ai' && <>Autofill needs an AI key. <Link to="/settings?section=ai" onClick={onLeave} className="underline underline-offset-2 text-text-primary">Add one in Settings</Link>, or fill targets in by hand.</>}
+            {autofill === 'unreadable' && <>We couldn't read text from this PDF (it may be a scanned image). Try a text-based PDF, or fill targets in by hand. <Link to="/settings?section=profile" onClick={onLeave} className="underline underline-offset-2 text-text-primary">Manage resume in Settings</Link></>}
+            {autofill === 'failed' && 'Couldn\'t read the resume. You can fill targets in by hand.'}
+          </span>
         </div>
       )}
 
-      <p className="text-xs text-fg-muted">
-        Fields marked <span className="text-danger">*</span> are required.
-      </p>
+      <div className="flex justify-end items-center gap-2">
+        {!status?.exists && (
+          <button type="button" className={BTN_SECONDARY} onClick={onNext} disabled={status === null || uploading}>
+            I'll add it later
+          </button>
+        )}
+        <button type="button" className={BTN_PRIMARY} onClick={onNext} disabled={!status?.exists}>
+          Continue <ChevronRight size={14} aria-hidden="true" />
+        </button>
+      </div>
+      {!status?.exists && status !== null && (
+        <p className="text-xs text-text-secondary text-right -mt-4">You can upload it later in Settings › Profile. Applying needs a resume.</p>
+      )}
+    </div>
+  )
+}
 
-      <div className="flex gap-3">
-        <button
-          onClick={onBack}
-          className="flex-1 py-3 rounded-xl bg-bg-tertiary border border-border text-fg-secondary
-            text-sm font-medium hover:text-fg-primary hover:border-border-light transition-colors"
-        >
-          Back
-        </button>
-        <button
-          onClick={onNext}
-          disabled={!isValid || loading}
-          className="flex-1 py-3 rounded-xl bg-accent text-fg-inverse font-semibold text-sm
-            hover:bg-accent-dim transition-colors disabled:opacity-40 disabled:cursor-not-allowed
-            flex items-center justify-center gap-2"
-        >
-          Continue
-          <ChevronRight size={16} />
-        </button>
+// ─── Step 2: Targets ─────────────────────────────────────────────────────────
+
+function StepTargets({ profile, setProfile, apiMissing, onNext, onBack }) {
+  const { toast } = useToast()
+  const [saving, setSaving] = useState(false)
+  const set = (k) => (v) => setProfile((p) => ({ ...p, [k]: v }))
+  const p = profile
+  const salaryErr = p.min_salary !== '' && p.min_salary !== null && Number(p.min_salary) < 0 ? 'Enter a positive number' : null
+  const currencyErr = p.min_salary && !p.salary_currency ? 'Pick a currency' : null
+
+  async function save() {
+    if (salaryErr || currencyErr) return
+    if (apiMissing) { onNext(); return }
+    setSaving(true)
+    try {
+      await api.saveCareerProfile(serializeCareerProfile(p))
+      onNext()
+    } catch (e) {
+      toast({ title: 'Could not save your targets', description: e.message, type: 'error' })
+    } finally { setSaving(false) }
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <h2 className="text-xl font-semibold text-text-primary">What are you looking for?</h2>
+        <p className="text-sm text-text-secondary mt-1">We rank every job against this. You can change it any time in Settings › Job preferences.</p>
+      </div>
+      {apiMissing && (
+        <p role="status" className="text-xs text-warning">This server can't store job preferences yet, so these answers won't be saved. You can skip this step.</p>
+      )}
+      <ChipsInput label="Target roles" value={p.target_roles} onChange={set('target_roles')} placeholder="e.g. Recruiter, Sales Engineer, ICU Nurse" />
+      <ChipsInput label="Industries" value={p.domains} onChange={set('domains')} suggestions={INDUSTRY_SUGGESTIONS} placeholder="Any you prefer (optional)" />
+      <ChipsInput label="Locations" value={p.locations} onChange={set('locations')} placeholder="Cities, regions or countries" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <SelectField label="Seniority" value={p.seniority} onChange={set('seniority')} options={SENIORITY} placeholder="Select…" />
+        <SelectField label="Work mode" value={p.remote_pref} onChange={set('remote_pref')} options={REMOTE_PREFS} placeholder="Select…" />
+        <TextField label="Minimum salary (yearly)" type="number" min={0} mono value={p.min_salary} onChange={set('min_salary')} error={salaryErr} />
+        <SelectField label="Currency" value={p.salary_currency} onChange={set('salary_currency')} options={CURRENCIES} placeholder="—" error={currencyErr} />
+      </div>
+      <div className="flex justify-between gap-3">
+        <button type="button" className={BTN_SECONDARY} onClick={onBack}>Back</button>
+        <div className="flex gap-2">
+          <button type="button" className={BTN_SECONDARY} onClick={onNext}>Skip</button>
+          <button type="button" className={BTN_PRIMARY} onClick={save} disabled={saving || !p.target_roles.length}>
+            {saving && <Loader2 size={14} className="animate-spin" aria-hidden="true" />} Save and continue
+          </button>
+        </div>
       </div>
     </div>
   )
 }
 
-// ─── Step 3: Connect LinkedIn ────────────────────────────────────────────────
+// ─── Step 3: Connect mailbox (optional) ──────────────────────────────────────
 
-const BROWSER_STATUS = {
-  STOPPED: 'stopped',
-  STARTING: 'starting',
-  READY: 'ready',
-  LOGGED_IN: 'logged_in',
-}
-
-function StepLinkedIn({ onNext, onBack }) {
-  const [phase, setPhase] = useState(BROWSER_STATUS.STOPPED)
-  const [error, setError] = useState('')
-
-  // Poll for login verification
-  useEffect(() => {
-    if (phase !== BROWSER_STATUS.READY) return
-    const interval = setInterval(async () => {
-      try {
-        const status = await api.getBrowserStatus()
-        if (status?.logged_in) {
-          setPhase(BROWSER_STATUS.LOGGED_IN)
-        }
-      } catch {}
-    }, 3000)
-    return () => clearInterval(interval)
-  }, [phase])
-
-  const handleStartBrowser = async () => {
-    setError('')
-    setPhase(BROWSER_STATUS.STARTING)
-    try {
-      await api.startBrowser()
-      setPhase(BROWSER_STATUS.READY)
-    } catch (err) {
-      setError('Failed to start browser. Make sure the backend is running.')
-      setPhase(BROWSER_STATUS.STOPPED)
-    }
-  }
-
-  const handleOpenLogin = async () => {
-    setError('')
-    try {
-      await api.openLogin()
-    } catch {
-      setError('Failed to open LinkedIn login page.')
-    }
-  }
-
-  const handleVerifyLogin = async () => {
-    setError('')
-    try {
-      const status = await api.checkLogin()
-      if (status?.logged_in) {
-        setPhase(BROWSER_STATUS.LOGGED_IN)
-      } else {
-        setError('Not logged in yet. Please complete the LinkedIn login in the browser window.')
-      }
-    } catch {
-      setError('Could not verify login status.')
-    }
-  }
-
-  const statusLabel = {
-    [BROWSER_STATUS.STOPPED]: { text: 'Browser not started', color: 'text-danger', dot: 'bg-danger' },
-    [BROWSER_STATUS.STARTING]: { text: 'Browser starting…', color: 'text-warning', dot: 'bg-warning animate-pulse' },
-    [BROWSER_STATUS.READY]: { text: 'Browser ready — awaiting login', color: 'text-warning', dot: 'bg-warning' },
-    [BROWSER_STATUS.LOGGED_IN]: { text: 'LinkedIn connected', color: 'text-success', dot: 'bg-success' },
-  }[phase]
-
-  const steps = [
-    {
-      num: 1,
-      title: 'Start Browser',
-      desc: 'Launches a Chrome window in the background',
-      button: (
-        <button
-          onClick={handleStartBrowser}
-          disabled={phase !== BROWSER_STATUS.STOPPED}
-          className="px-4 py-2 rounded-lg bg-accent text-fg-inverse text-sm font-medium
-            hover:bg-accent-dim transition-colors disabled:opacity-40 disabled:cursor-not-allowed
-            flex items-center gap-2"
-        >
-          {phase === BROWSER_STATUS.STARTING ? (
-            <><Loader2 size={14} className="animate-spin" /> Starting…</>
-          ) : (
-            <><Monitor size={14} /> Start Browser</>
-          )}
-        </button>
-      ),
-      done: phase !== BROWSER_STATUS.STOPPED && phase !== BROWSER_STATUS.STARTING,
-    },
-    {
-      num: 2,
-      title: 'Open LinkedIn Login',
-      desc: 'Opens the LinkedIn login page in the browser',
-      button: (
-        <button
-          onClick={handleOpenLogin}
-          disabled={phase === BROWSER_STATUS.STOPPED || phase === BROWSER_STATUS.STARTING}
-          className="px-4 py-2 rounded-lg bg-bg-tertiary border border-border text-fg-secondary text-sm
-            font-medium hover:text-fg-primary hover:border-border-light transition-colors
-            disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
-        >
-          <LogIn size={14} /> Open Login Page
-        </button>
-      ),
-      done: phase === BROWSER_STATUS.LOGGED_IN,
-    },
-    {
-      num: 3,
-      title: 'Verify Login',
-      desc: 'Confirm that you\'re logged into LinkedIn',
-      button: (
-        <button
-          onClick={handleVerifyLogin}
-          disabled={phase === BROWSER_STATUS.STOPPED || phase === BROWSER_STATUS.STARTING}
-          className="px-4 py-2 rounded-lg bg-bg-tertiary border border-border text-fg-secondary text-sm
-            font-medium hover:text-fg-primary hover:border-border-light transition-colors
-            disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
-        >
-          {phase === BROWSER_STATUS.LOGGED_IN ? (
-            <><CheckCircle size={14} className="text-success" /> Verified!</>
-          ) : (
-            <><RefreshCw size={14} /> Verify Login</>
-          )}
-        </button>
-      ),
-      done: phase === BROWSER_STATUS.LOGGED_IN,
-    },
-  ]
+function StepConnect({ onNext, onSkip, onBack, onOpenSettings }) {
+  const [configured, setConfigured] = useState(null)
+  useEffect(() => { api.getAllSettings().then((s) => setConfigured(!!s?.smtp?.smtp_password_set)).catch(() => setConfigured(false)) }, [])
 
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h2 className="text-xl font-bold text-fg-primary mb-1">Connect Your LinkedIn Account</h2>
-        <p className="text-sm text-fg-secondary leading-relaxed">
-          coolkit uses a real browser session to interact with LinkedIn — just like you would manually.
-          You'll need to log in once and your session is saved for future runs.
-        </p>
+        <h2 className="text-xl font-semibold text-text-primary">Connect your mailbox</h2>
+        <p className="text-sm text-text-secondary mt-1">Optional. Lets you send outreach and track replies from your own address. Nothing is ever sent without your review.</p>
       </div>
-
-      {/* Status pill */}
-      <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-bg-tertiary border border-border w-fit">
-        <div className={`w-2 h-2 rounded-full ${statusLabel.dot}`} />
-        <span className={`text-xs font-medium ${statusLabel.color}`}>{statusLabel.text}</span>
+      <div className="p-4 rounded-xl bg-surface-2 border border-border flex items-center gap-3">
+        {configured === null ? <Loader2 size={16} className="animate-spin text-text-secondary" aria-label="Checking mailbox" />
+          : configured ? <CheckCircle2 size={18} aria-hidden="true" className="text-success" />
+            : <Mail size={18} aria-hidden="true" className="text-text-secondary" />}
+        <p className="flex-1 text-sm text-text-primary">{configured ? 'Mailbox connected' : 'No mailbox connected'}</p>
+        {!configured && configured !== null && (
+          <button type="button" className={BTN_SECONDARY} onClick={onOpenSettings}>Set up in Settings</button>
+        )}
       </div>
-
-      {/* Three-step visual */}
-      <div className="flex flex-col gap-3">
-        {steps.map(({ num, title, desc, button, done }) => (
-          <div
-            key={num}
-            className={`flex items-center justify-between p-4 rounded-xl border transition-colors ${
-              done ? 'bg-success-bg border-success/30' : 'bg-bg-tertiary border-border'
-            }`}
-          >
-            <div className="flex items-center gap-3">
-              <div
-                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                  done ? 'bg-success text-fg-inverse' : 'bg-bg-primary text-fg-muted border border-border'
-                }`}
-              >
-                {done ? <Check size={13} /> : num}
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-fg-primary">{title}</p>
-                <p className="text-xs text-fg-secondary mt-0.5">{desc}</p>
-              </div>
-            </div>
-            {button}
-          </div>
-        ))}
-      </div>
-
-      {/* Note */}
-      <p className="text-xs text-fg-muted bg-bg-tertiary border border-border rounded-lg px-3 py-2.5 leading-relaxed">
-        A Chrome window will open on your desktop. Log into LinkedIn normally, then come back here and click "Verify Login".
-      </p>
-
-      {error && (
-        <p className="text-xs text-danger bg-danger-bg border border-danger/30 rounded-lg px-3 py-2.5">
-          {error}
-        </p>
-      )}
-
-      <div className="flex gap-3">
-        <button
-          onClick={onBack}
-          className="flex-1 py-3 rounded-xl bg-bg-tertiary border border-border text-fg-secondary
-            text-sm font-medium hover:text-fg-primary hover:border-border-light transition-colors"
-        >
-          Back
-        </button>
-        <button
-          onClick={onNext}
-          className="flex-1 py-3 rounded-xl bg-accent text-fg-inverse font-semibold text-sm
-            hover:bg-accent-dim transition-colors flex items-center justify-center gap-2"
-        >
-          {phase === BROWSER_STATUS.LOGGED_IN ? (
-            <><CheckCircle size={16} /> Continue</>
-          ) : (
-            <>Skip for now <ChevronRight size={16} /></>
-          )}
+      <div className="flex justify-between">
+        <button type="button" className={BTN_SECONDARY} onClick={onBack}>Back</button>
+        <button type="button" className={BTN_PRIMARY} onClick={configured ? onNext : onSkip}>
+          {configured ? 'Continue' : 'Skip for now'} <ChevronRight size={14} aria-hidden="true" />
         </button>
       </div>
     </div>
   )
 }
 
-// ─── Step 4: All Set ─────────────────────────────────────────────────────────
+// ─── Step 4: First jobs ──────────────────────────────────────────────────────
 
-function StepAllSet({ onComplete }) {
-  const [visible, setVisible] = useState(false)
-
-  useEffect(() => {
-    const t = setTimeout(() => setVisible(true), 100)
-    return () => clearTimeout(t)
-  }, [])
-
+function StepFirstJobs({ profile, onFinish, onBack }) {
+  const roles = profile.target_roles || []
+  const locs = profile.locations || []
+  const label = roles.length
+    ? `Find ${roles[0]} jobs${locs.length ? ` in ${locs[0]}` : ''}`
+    : 'Find my first jobs'
   return (
-    <div className="flex flex-col items-center gap-6 text-center py-4">
-      {/* Animated checkmark */}
-      <div
-        className={`w-20 h-20 rounded-full bg-success-bg border-2 border-success flex items-center justify-center
-          transition-all duration-500 ease-out ${visible ? 'scale-100 opacity-100' : 'scale-50 opacity-0'}`}
-      >
-        <CheckCircle size={40} className="text-success" />
-      </div>
-
+    <div className="flex flex-col gap-6 text-center items-center">
+      <CheckCircle2 size={44} aria-hidden="true" className="text-success" />
       <div>
-        <h2 className="text-2xl font-bold text-fg-primary mb-2">You're all set!</h2>
-        <p className="text-sm text-fg-secondary leading-relaxed max-w-sm mx-auto">
-          coolkit is configured and ready to help you land your next role.
+        <h2 className="text-xl font-semibold text-text-primary">You're ready to find jobs</h2>
+        <p className="text-sm text-text-secondary mt-1 max-w-md">
+          {roles.length
+            ? `We'll search for ${roles.slice(0, 3).join(', ')}${roles.length > 3 ? ` and ${roles.length - 3} more` : ''} and rank results against your profile.`
+            : 'Head to Discover to run your first search. Add target roles in Settings › Job preferences for better matches.'}
         </p>
       </div>
-
-      {/* Summary */}
-      <div className="w-full flex flex-col gap-2 text-left">
-        {[
-          { label: 'Profile', value: 'Basic info configured' },
-          { label: 'Browser', value: 'Automation engine set up' },
-          { label: 'Auto-Apply', value: 'Ready to run from the Auto-Apply page' },
-          { label: 'Job Search', value: 'Scrape LinkedIn jobs from the Search page' },
-        ].map(({ label, value }) => (
-          <div key={label} className="flex items-center gap-3 px-4 py-3 rounded-xl bg-bg-tertiary border border-border">
-            <div className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" />
-            <span className="text-xs font-semibold text-fg-secondary w-24 shrink-0">{label}</span>
-            <span className="text-xs text-fg-primary">{value}</span>
-          </div>
-        ))}
+      <div className="flex gap-2 flex-wrap justify-center">
+        <button type="button" className={BTN_SECONDARY} onClick={onBack}>Back</button>
+        <button type="button" className={BTN_PRIMARY} onClick={onFinish}>
+          <Compass size={14} aria-hidden="true" /> {label}
+        </button>
       </div>
-
-      <p className="text-xs text-fg-muted">
-        Optional: Configure email outreach credentials in{' '}
-        <span className="text-accent font-medium">Settings → Email</span>
-      </p>
-
-      <button
-        onClick={onComplete}
-        className="w-full py-3 rounded-xl bg-accent text-fg-inverse font-semibold text-sm
-          hover:bg-accent-dim transition-colors flex items-center justify-center gap-2"
-      >
-        <Sparkles size={16} />
-        Start Exploring
-      </button>
     </div>
   )
 }
 
-// ─── Main Onboarding component ───────────────────────────────────────────────
+// ─── Wizard ──────────────────────────────────────────────────────────────────
 
-export default function Onboarding({ onComplete }) {
+export default function Onboarding({ initialProfile, apiMissing, onClose }) {
+  const navigate = useNavigate()
+  const { refresh: refreshCaps } = useCapabilities()
   const [step, setStep] = useState(0)
+  const [profile, setProfile] = useState(() => normalizeCareerProfile(initialProfile || EMPTY_CAREER_PROFILE))
+  const dialogRef = useRef(null)
 
-  const next = useCallback(() => setStep((s) => Math.min(s + 1, 3)), [])
-  const back = useCallback(() => setStep((s) => Math.max(s - 1, 0)), [])
+  const next = () => setStep((s) => Math.min(s + 1, 3))
+  const back = () => setStep((s) => Math.max(s - 1, 0))
 
-  const handleComplete = useCallback(() => {
-    localStorage.setItem(STORAGE_KEY, 'true')
-    onComplete?.()
-  }, [onComplete])
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    dialogRef.current?.focus()
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  // Close the wizard and land on a populated Discover screen (search auto-runs).
+  const finish = () => {
+    const roles = profile.target_roles || []
+    const locs = profile.locations || []
+    const qs = new URLSearchParams()
+    // One role + one location per search: the button promises exactly this search.
+    if (roles.length) { qs.set('q', roles[0]); qs.set('auto', '1') }
+    if (locs.length) qs.set('loc', locs[0])
+    onClose()
+    refreshCaps()
+    navigate(`/find${qs.toString() ? `?${qs}` : ''}`)
+  }
+
+  // Merge autofilled values without overwriting anything the user already typed.
+  const applyAutofill = (draft) => setProfile((cur) => {
+    const out = { ...cur }
+    for (const [k, v] of Object.entries(draft)) {
+      const empty = Array.isArray(cur[k]) ? !cur[k].length : k === 'skills' ? !Object.keys(cur[k] || {}).length : !cur[k]
+      if (empty) out[k] = v
+    }
+    return out
+  })
 
   return (
-    // Full-screen overlay
     <div className="fixed inset-0 z-[9000] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-      {/* Modal card */}
-      <div className="w-full max-w-2xl bg-bg-secondary rounded-2xl border border-border shadow-2xl shadow-black/60 p-8 max-h-[90vh] overflow-y-auto">
-        <StepIndicator current={step} />
-
-        {step === 0 && <StepWelcome onNext={next} />}
-        {step === 1 && <StepProfile onNext={next} onBack={back} />}
-        {step === 2 && <StepLinkedIn onNext={next} onBack={back} />}
-        {step === 3 && <StepAllSet onComplete={handleComplete} />}
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onboarding-title"
+        className="relative w-full max-w-xl bg-surface border border-border rounded-2xl shadow-2xl shadow-black/60 p-8 max-h-[90vh] overflow-y-auto focus:outline-none"
+      >
+        <div className="flex items-center justify-between mb-6">
+          <p id="onboarding-title" className="text-sm font-medium text-text-primary">Set up coolkit</p>
+          <button type="button" onClick={onClose} className={`inline-flex items-center gap-1 text-xs text-text-secondary hover:text-text-primary rounded px-2 py-1 ${FOCUS}`}>
+            Skip setup <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+        <Progress current={step} />
+        {step === 0 && <StepResume onNext={next} onAutofill={applyAutofill} onLeave={onClose} />}
+        {step === 1 && <StepTargets profile={profile} setProfile={setProfile} apiMissing={apiMissing} onNext={next} onBack={back} />}
+        {step === 2 && <StepConnect onNext={next} onSkip={() => setStep(3)} onBack={back} onOpenSettings={() => { onClose(); navigate('/settings?section=email') }} />}
+        {step === 3 && <StepFirstJobs profile={profile} onBack={back} onFinish={finish} />}
       </div>
     </div>
   )

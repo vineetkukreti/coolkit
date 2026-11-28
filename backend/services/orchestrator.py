@@ -109,7 +109,8 @@ def run_daily_cycle(max_applications: int = 500, run_scrapers: bool = True):
 
         if unapplied:
             from services.browser_service import browser_state
-            page = browser_state.get("page")
+            from browser_guard import browser_allowed
+            page = browser_state.get("page") if browser_allowed() else None
 
             engine = AutoApplyEngine(conn, page=page)
             engine.run(max_applications=target)
@@ -168,7 +169,10 @@ def _run_scraper_phase():
 
     # Run browser scrapers if browser is available
     from services.browser_service import browser_state
-    if browser_state.get("running"):
+    from browser_guard import browser_allowed
+    if not browser_allowed():
+        _orch_emit({"type": "info", "message": "Browser scrapers are owner-only — skipping them for this account"})
+    elif browser_state.get("running"):
         browser_sources = ["linkedin", "google", "wellfound", "yc"]
         _orch_emit({"type": "info", "message": f"Running browser scrapers: {', '.join(browser_sources)}"})
         try:

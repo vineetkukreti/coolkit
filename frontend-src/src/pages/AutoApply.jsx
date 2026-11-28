@@ -25,7 +25,7 @@ function ReviewCard({ review, onDecide, busy }) {
         </div>
         <div className="flex gap-2 shrink-0">
           <button onClick={() => onDecide('submit')} disabled={busy}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-white text-sm font-semibold disabled:opacity-50">
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-on-accent text-sm font-semibold disabled:opacity-50">
             <Send size={14} /> Submit
           </button>
           <button onClick={() => onDecide('skip')} disabled={busy}
@@ -164,7 +164,7 @@ export default function AutoApply() {
               <button
                 onClick={handleStart}
                 disabled={loading}
-                className="flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent/90 text-white rounded-xl
+                className="flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent-hover text-on-accent rounded-xl
                   text-sm font-semibold transition-colors disabled:opacity-50"
               >
                 <Play size={14} />
@@ -222,7 +222,7 @@ export default function AutoApply() {
         </div>
         <div className="w-full h-2 bg-bg-tertiary rounded-full overflow-hidden">
           <div
-            className="h-full bg-gradient-to-r from-accent to-purple-400 rounded-full transition-all duration-500"
+            className="h-full bg-accent rounded-full transition-all duration-500"
             style={{ width: `${progressPct}%` }}
           />
         </div>

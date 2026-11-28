@@ -2,7 +2,9 @@
 
 import traceback
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+
+from browser_guard import browser_allowed, require_browser_owner
 
 from services.browser_service import (
     browser_state,
@@ -17,7 +19,7 @@ from services.browser_service import (
 router = APIRouter()
 
 
-@router.post("/api/browser/start")
+@router.post("/api/browser/start", dependencies=[Depends(require_browser_owner)])
 def start_browser():
     """Launch browser and automatically navigate to LinkedIn login."""
     if browser_state["running"]:
@@ -32,7 +34,7 @@ def start_browser():
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/api/browser/login")
+@router.post("/api/browser/login", dependencies=[Depends(require_browser_owner)])
 def open_login():
     """Navigate to LinkedIn login page."""
     if not browser_state["running"]:
@@ -44,7 +46,7 @@ def open_login():
         raise HTTPException(status_code=500, detail=f"Failed to open login page: {str(e)[:200]}")
 
 
-@router.post("/api/browser/check-login")
+@router.post("/api/browser/check-login", dependencies=[Depends(require_browser_owner)])
 def check_login():
     """Check if user is logged into LinkedIn."""
     if not browser_state["running"]:
@@ -56,7 +58,7 @@ def check_login():
         return {"logged_in": False}
 
 
-@router.post("/api/browser/stop")
+@router.post("/api/browser/stop", dependencies=[Depends(require_browser_owner)])
 def stop_browser():
     """Close browser."""
     try:
@@ -68,7 +70,12 @@ def stop_browser():
 
 @router.get("/api/browser/status")
 def browser_status():
+    # Non-owners can't use the shared browser (it holds the owner's LinkedIn
+    # session); tell the UI so it can hide browser controls. No owner state leaks.
+    if not browser_allowed():
+        return {"status": "unavailable", "available": False}
     return {
+        "available": True,
         "status": browser_state["status"],
         "running": browser_state["running"],
         "logged_in": browser_state["logged_in"],

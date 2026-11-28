@@ -1,10 +1,17 @@
-import { NavLink, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
-  House, Compass, Kanban, Users, CalendarClock, Send, Zap, Inbox, FileText, Sparkles, BarChart3, Search, LogOut,
+  House, Compass, Kanban, Users, CalendarClock, Send, Zap, Inbox, FileText, Sparkles, BarChart3, Search,
+  LogOut, Settings as SettingsIcon, Bot, Sun, Moon, Monitor, ChevronsUpDown, Check,
 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
+import { useTheme } from '../lib/theme'
+import { FOCUS_RING } from './ui/Button'
+import Badge from './ui/Badge'
 
-// Target IA (designs/coolkit_screen.pen › Sidebar). /apply, /skills and /logs stay routable but are not in nav.
+// Ledger IA (DESIGN_SYSTEM.md §5, §6.8): ≤10 items, Settings lives in the user menu.
+// Routes without a nav item stay reachable: /resume-builder (via Documents), /market (Insights tab),
+// /agents (user menu), /skills, /logs.
 const NAV_GROUPS = [
   {
     label: 'Work',
@@ -19,55 +26,145 @@ const NAV_GROUPS = [
   {
     label: 'Engage',
     items: [
-      { to: '/apply', icon: Zap, label: 'Auto-apply' },
+      { to: '/apply', icon: Zap, label: 'Apply' },
       { to: '/outreach', icon: Send, label: 'Outreach' },
       { to: '/inbox', icon: Inbox, label: 'Inbox' },
-      { icon: FileText, label: 'Documents', soon: true },
+      // Documents hub is not built yet; the resume builder is its first document tool.
+      { to: '/resume-builder', icon: FileText, label: 'Documents' },
     ],
   },
   {
     label: 'Grow',
     items: [
       { to: '/ai-tools', icon: Sparkles, label: 'Copilot' },
-      { to: '/insights', icon: BarChart3, label: 'Insights' },
+      { to: '/insights', icon: BarChart3, label: 'Insights', also: ['/market', '/skills'] },
     ],
   },
 ]
 
-const ITEM = 'flex items-center gap-2.5 h-9 px-3 rounded-lg text-[13px] transition-colors'
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#A855F7] focus-visible:outline-offset-1'
+const ITEM = `flex items-center gap-2.5 h-8 px-2.5 rounded-md text-sm font-medium transition-colors duration-[var(--motion-fast)] ${FOCUS_RING}`
 
-function NavItem({ to, icon: Icon, label, soon }) {
+function isActivePath(pathname, to, also = []) {
+  const match = (p) => (p === '/' ? pathname === '/' : pathname === p || pathname.startsWith(`${p}/`))
+  return match(to) || also.some(match)
+}
+
+function NavItem({ to, icon: Icon, label, soon, also }) {
+  const { pathname } = useLocation()
   if (soon) {
     return (
-      <span aria-disabled="true" className={`${ITEM} text-[#6B6B80] cursor-not-allowed select-none`}>
-        <Icon size={18} aria-hidden="true" />
+      <span aria-disabled="true" className={`${ITEM} text-text-tertiary cursor-not-allowed select-none`}>
+        <Icon size={16} aria-hidden="true" />
         <span className="flex-1">{label}</span>
-        <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#1C1C27] border border-[#2A2A38] text-[#9A9AB0]">
-          Soon
-        </span>
+        <Badge>Soon</Badge>
       </span>
     )
   }
+  const active = isActivePath(pathname, to, also)
   return (
-    <NavLink
+    <Link
       to={to}
-      end={to === '/'}
-      className={({ isActive }) =>
-        `${ITEM} ${FOCUS} ${
-          isActive
-            ? 'bg-[#A855F722] text-[#F2F2F7] font-semibold'
-            : 'text-[#9A9AB0] hover:text-[#F2F2F7] hover:bg-[#1C1C27]'
-        }`
-      }
+      aria-current={active ? 'page' : undefined}
+      className={`${ITEM} ${active
+        ? 'bg-surface-2 text-text-primary'
+        : 'text-text-secondary hover:bg-surface-2 hover:text-text-primary'}`}
     >
-      {({ isActive }) => (
-        <>
-          <Icon size={18} aria-hidden="true" className={isActive ? 'text-[#A855F7]' : ''} />
-          {label}
-        </>
+      <Icon size={16} aria-hidden="true" className={active ? 'text-accent' : ''} />
+      {label}
+    </Link>
+  )
+}
+
+const THEMES = [
+  { key: 'light', label: 'Light', icon: Sun },
+  { key: 'dark', label: 'Dark', icon: Moon },
+  { key: 'system', label: 'System', icon: Monitor },
+]
+
+const MENU_ITEM = `w-full flex items-center gap-2.5 h-8 px-2.5 rounded-md text-sm text-text-secondary hover:bg-surface-2 hover:text-text-primary ${FOCUS_RING}`
+
+function UserMenu({ user, onLogout }) {
+  const [open, setOpen] = useState(false)
+  const [theme, setTheme] = useTheme()
+  const rootRef = useRef(null)
+  const triggerRef = useRef(null)
+  const { pathname } = useLocation()
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e) => { if (!rootRef.current?.contains(e.target)) setOpen(false) }
+    const onKey = (e) => { if (e.key === 'Escape') { setOpen(false); triggerRef.current?.focus() } }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [open])
+
+  const displayName = user?.name || user?.email?.split('@')[0] || 'Account'
+  const initial = displayName.charAt(0).toUpperCase()
+  const settingsActive = isActivePath(pathname, '/settings', ['/agents'])
+
+  return (
+    <div ref={rootRef} className="relative mt-3">
+      {open && (
+        <div
+          id="user-menu"
+          className="absolute bottom-full left-0 right-0 mb-2 p-1.5 bg-surface border border-border rounded-lg shadow-md z-20"
+        >
+          <NavLink to="/settings" onClick={() => setOpen(false)} className={MENU_ITEM}>
+            <SettingsIcon size={16} aria-hidden="true" /> Settings
+          </NavLink>
+          <NavLink to="/agents" onClick={() => setOpen(false)} className={MENU_ITEM}>
+            <Bot size={16} aria-hidden="true" /> Agent hub
+          </NavLink>
+
+          <div className="my-1.5 border-t border-border-subtle" />
+          <p id="theme-label" className="px-2.5 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-text-tertiary">
+            Theme
+          </p>
+          <div role="radiogroup" aria-labelledby="theme-label" className="flex flex-col">
+            {THEMES.map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                type="button"
+                role="radio"
+                aria-checked={theme === key}
+                onClick={() => setTheme(key)}
+                className={MENU_ITEM}
+              >
+                <Icon size={16} aria-hidden="true" />
+                <span className="flex-1 text-left">{label}</span>
+                {theme === key && <Check size={14} aria-hidden="true" className="text-text-primary" />}
+              </button>
+            ))}
+          </div>
+
+          <div className="my-1.5 border-t border-border-subtle" />
+          <button type="button" onClick={onLogout} className={`${MENU_ITEM} hover:text-danger`}>
+            <LogOut size={16} aria-hidden="true" /> Log out
+          </button>
+        </div>
       )}
-    </NavLink>
+
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-controls={open ? 'user-menu' : undefined}
+        onClick={() => setOpen((o) => !o)}
+        title={user?.email}
+        className={`w-full flex items-center gap-2.5 p-1.5 rounded-md text-left hover:bg-surface-2 ${settingsActive ? 'bg-surface-2' : ''} ${FOCUS_RING}`}
+      >
+        <span className="w-8 h-8 shrink-0 rounded-full bg-surface-2 border border-border text-text-primary text-sm font-semibold flex items-center justify-center" aria-hidden="true">
+          {initial}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium text-text-primary truncate">{displayName}</span>
+          <span className="block text-xs text-text-secondary">Settings & theme</span>
+        </span>
+        <ChevronsUpDown size={14} aria-hidden="true" className={settingsActive ? 'text-accent' : 'text-text-secondary'} />
+      </button>
+    </div>
   )
 }
 
@@ -80,30 +177,27 @@ export default function Sidebar() {
     navigate('/login')
   }
 
-  const displayName = user?.name || user?.email?.split('@')[0] || 'Account'
-  const initial = displayName.charAt(0).toUpperCase()
-
   return (
-    <aside className="w-60 min-h-screen bg-[#14141C] border-r border-[#2A2A38] flex flex-col px-3 py-5 shrink-0">
-      <div className="flex items-center gap-2.5 mb-5 px-2">
-        <div className="w-7 h-7 bg-[#A855F7] rounded-lg" aria-hidden="true" />
-        <span className="text-base font-bold text-[#F2F2F7]">coolkit</span>
+    <aside className="w-60 min-h-screen bg-surface border-r border-border flex flex-col px-3 py-5 shrink-0">
+      <div className="flex items-center gap-2.5 mb-5 px-2.5">
+        <div className="w-6 h-6 bg-text-primary rounded-md" aria-hidden="true" />
+        <span className="text-[15px] font-semibold text-text-primary">coolkit</span>
       </div>
 
-      {/* Visual only for now — command palette not wired yet */}
+      {/* Visual only for now: command palette not wired yet */}
       <div
-        className="flex items-center gap-2 h-9 px-3 mb-5 rounded-lg bg-[#1C1C27] border border-[#2A2A38] text-[13px] text-[#9A9AB0]"
+        className="flex items-center gap-2 h-8 px-2.5 mb-1 rounded-md bg-bg border border-border text-sm text-text-tertiary"
         aria-hidden="true"
       >
-        <Search size={15} />
+        <Search size={14} />
         <span className="flex-1">Search or capture</span>
-        <kbd className="text-[11px] font-sans px-1.5 rounded border border-[#2A2A38] text-[#9A9AB0]">⌘K</kbd>
+        <kbd className="text-[11px] font-sans px-1.5 rounded-sm border border-border text-text-tertiary">⌘K</kbd>
       </div>
 
-      <nav aria-label="Main" className="flex flex-col gap-4 flex-1">
+      <nav aria-label="Main" className="flex flex-col flex-1">
         {NAV_GROUPS.map(group => (
-          <div key={group.label}>
-            <p className="px-3 mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#6B6B80]">
+          <div key={group.label} className="mt-5">
+            <p className="px-2.5 mb-1 text-[11px] leading-4 font-semibold uppercase tracking-[0.06em] text-text-tertiary">
               {group.label}
             </p>
             <ul className="flex flex-col gap-0.5">
@@ -115,32 +209,7 @@ export default function Sidebar() {
         ))}
       </nav>
 
-      {user && (
-        <div className="mt-3 flex items-center gap-1 p-1.5 rounded-xl bg-[#1C1C27] border border-[#2A2A38]">
-          <NavLink
-            to="/settings"
-            title={user.email}
-            className={`flex items-center gap-2.5 flex-1 min-w-0 p-1 rounded-lg hover:bg-[#2A2A38] ${FOCUS}`}
-          >
-            <span className="w-8 h-8 shrink-0 rounded-full bg-[#A855F722] text-[#A855F7] text-sm font-semibold flex items-center justify-center" aria-hidden="true">
-              {initial}
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[13px] font-medium text-[#F2F2F7] truncate">{displayName}</span>
-              <span className="block text-xs text-[#9A9AB0]">Settings</span>
-            </span>
-          </NavLink>
-          <button
-            type="button"
-            onClick={handleLogout}
-            aria-label="Log out"
-            title="Log out"
-            className={`p-2 rounded-lg text-[#9A9AB0] hover:text-[#EF4444] hover:bg-[#2A2A38] ${FOCUS}`}
-          >
-            <LogOut size={16} aria-hidden="true" />
-          </button>
-        </div>
-      )}
+      {user && <UserMenu user={user} onLogout={handleLogout} />}
     </aside>
   )
 }

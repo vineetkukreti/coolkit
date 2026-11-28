@@ -6,7 +6,7 @@ import { useToast } from './Toast'
 // ─── Shared bits ─────────────────────────────────────────────────────────────
 
 const inputCls = 'w-full px-3 py-2 rounded-xl bg-bg-secondary border border-border text-sm text-fg-primary placeholder:text-fg-muted focus:outline-none focus:border-accent'
-const btnCls = 'inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium hover:opacity-90 disabled:opacity-50'
+const btnCls = 'inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-50'
 
 function Card({ title, children, copyText }) {
   const [copied, setCopied] = useState(false)
@@ -138,7 +138,7 @@ export function LinkedInTab() {
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   return (
     <div className="space-y-4">
-      <input className={inputCls} placeholder="Target role (e.g. Healthcare AI Engineer)" value={form.target_role} onChange={set('target_role')} />
+      <input className={inputCls} placeholder="Target role (e.g. Account Executive, Staff Nurse)" value={form.target_role} onChange={set('target_role')} />
       <input className={inputCls} placeholder="Current headline" value={form.headline} onChange={set('headline')} />
       <textarea className={`${inputCls} h-32`} placeholder="Current About section" value={form.about} onChange={set('about')} />
       <button className={btnCls} disabled={loading} onClick={() => run(form)}>
@@ -191,7 +191,7 @@ export function MockInterviewTab() {
         <input className={inputCls} placeholder="Company *" value={setup.company} onChange={set('company')} />
         <input className={inputCls} placeholder="Role *" value={setup.role} onChange={set('role')} />
         <select className={inputCls} value={setup.round_type} onChange={set('round_type')}>
-          {['behavioral', 'technical', 'system design', 'ML / AI depth', 'hiring manager'].map((t) => <option key={t}>{t}</option>)}
+          {['behavioral', 'technical', 'role-specific', 'case / scenario', 'hiring manager'].map((t) => <option key={t}>{t}</option>)}
         </select>
       </div>
       {!q && (
@@ -249,7 +249,7 @@ export function GoalsTab() {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3 bg-bg-secondary border border-border rounded-2xl p-5">
-        <Flame size={28} className={data.streak_days ? 'text-[#fb923c]' : 'text-fg-muted'} />
+        <Flame size={28} className={data.streak_days ? 'text-warning' : 'text-fg-muted'} />
         <div>
           <div className="text-2xl font-bold text-fg-primary">{data.streak_days} day streak</div>
           <div className="text-xs text-fg-muted">{data.active_today ? 'Done for today ✓' : 'Apply or send one email today to keep it going'}</div>

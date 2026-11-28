@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Download, Briefcase, CalendarCheck, AlertTriangle, XCircle, Loader2, Search, RotateCcw, ExternalLink } from 'lucide-react'
 import { api } from '../lib/api'
+import { EmptyState } from '../components/ui/States'
 import { useToast } from '../components/Toast'
 import FilterBar, { useFilters, applyFilters, dateRangeMatch } from '../components/FilterBar'
 
@@ -271,22 +272,12 @@ export default function AppHistory() {
           </div>
         ) : !hasApplications ? (
           /* Empty state — no applications at all */
-          <div className="flex flex-col items-center justify-center py-24 gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-bg-tertiary border border-border flex items-center justify-center">
-              <Briefcase size={28} className="text-fg-muted opacity-50" />
-            </div>
-            <div className="text-center">
-              <p className="text-fg-primary text-sm font-medium">No applications yet</p>
-              <p className="text-fg-muted text-xs mt-1">Start by searching for jobs!</p>
-            </div>
-            <button
-              onClick={() => navigate('/find?tab=search')}
-              className="flex items-center gap-2 px-4 py-2 bg-accent hover:bg-accent/90 text-white text-sm font-medium rounded-xl transition-colors"
-            >
-              <Search size={14} />
-              Search Jobs
-            </button>
-          </div>
+          <EmptyState
+            icon={Briefcase}
+            title="No applications yet"
+            description="Jobs you apply to show up here. Find a job in Discover, save it, then apply."
+            action={{ label: 'Find jobs', to: '/find', icon: Search }}
+          />
         ) : filtered.length === 0 ? (
           /* Empty state — filters returned nothing */
           <div className="flex flex-col items-center justify-center py-16 gap-3">

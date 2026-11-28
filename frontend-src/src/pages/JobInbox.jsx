@@ -2,7 +2,10 @@ import { useState, useEffect, useCallback } from 'react'
 import { Inbox, RefreshCw, Loader2, Check, Copy, Reply, ExternalLink } from 'lucide-react'
 import { api } from '../lib/api'
 import { useToast } from '../components/Toast'
-import { Skeleton, EmptyState, ErrorState } from '../components/ui/States'
+import { Skeleton, EmptyState, ErrorState, SetupRequired } from '../components/ui/States'
+import PageHeader from '../components/ui/PageHeader'
+import Button from '../components/ui/Button'
+import { useCapabilities } from '../lib/capabilities'
 
 const TYPES = [
   { key: 'interview', label: 'Interviews', cls: 'bg-success-bg text-success' },
@@ -55,7 +58,7 @@ function EmailCard({ email, onHandled }) {
       <div className="flex gap-2 pt-1">
         {email.type !== 'confirmation' && (
           <button onClick={makeDraft} disabled={drafting}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-medium disabled:opacity-50">
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-on-accent text-xs font-medium disabled:opacity-50">
             {drafting ? <Loader2 size={12} className="animate-spin" /> : <Reply size={12} />} Draft reply
           </button>
         )}
@@ -86,6 +89,8 @@ export default function JobInbox() {
   const [filter, setFilter] = useState('')
   const [scanning, setScanning] = useState(false)
   const [loadError, setLoadError] = useState(null)
+  const caps = useCapabilities()
+  const needsMailbox = !caps.loading && !caps.mailbox_configured
 
   const load = useCallback(
     () => {
@@ -129,39 +134,45 @@ export default function JobInbox() {
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
-      <div className="flex items-start justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-fg-primary flex items-center gap-2"><Inbox size={22} className="text-accent" /> Job Inbox</h1>
-          <p className="text-sm text-fg-muted mt-1">Job emails from Gmail, sorted and matched to your applications.</p>
-        </div>
-        <button onClick={scan} disabled={scanning}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium disabled:opacity-50">
-          {scanning ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} {scanning ? 'Scanning…' : 'Check Gmail'}
-        </button>
-      </div>
+      <PageHeader
+        className="!px-0 !pt-0 mb-6"
+        title="Inbox"
+        purpose="Replies, interview invites, offers and rejections from your mailbox, matched to your applications."
+        actions={!needsMailbox && (
+          <Button variant="primary" icon={RefreshCw} loading={scanning} onClick={scan}>
+            {scanning ? 'Checking…' : 'Check for new emails'}
+          </Button>
+        )}
+      />
 
-      <div className="flex flex-wrap gap-2 mb-4">
-        <button onClick={() => setFilter('')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium ${!filter ? 'bg-accent text-white' : 'bg-bg-secondary text-fg-muted'}`}>
+      {!needsMailbox && <div className="flex flex-wrap gap-2 mb-4">
+        <button type="button" aria-pressed={!filter} onClick={() => setFilter('')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-medium ${!filter ? 'bg-accent-subtle text-text-primary' : 'bg-surface-2 text-text-secondary hover:text-text-primary'}`}>
           All ({emails?.length || 0})
         </button>
         {TYPES.map((t) => (
-          <button key={t.key} onClick={() => setFilter(t.key)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium ${filter === t.key ? 'bg-accent text-white' : 'bg-bg-secondary text-fg-muted'}`}>
+          <button type="button" key={t.key} aria-pressed={filter === t.key} onClick={() => setFilter(t.key)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium ${filter === t.key ? 'bg-accent-subtle text-text-primary' : 'bg-surface-2 text-text-secondary hover:text-text-primary'}`}>
             {t.label} ({counts[t.key]})
           </button>
         ))}
-      </div>
+      </div>}
 
-      {loadError && !emails ? (
+      {needsMailbox ? (
+        <SetupRequired
+          title="Connect your mailbox to track replies"
+          description="coolkit reads job-related emails from your inbox and sorts them into interviews, offers and rejections. Add your mailbox in Settings first."
+          action={{ label: 'Connect mailbox', to: '/settings?section=email' }}
+        />
+      ) : loadError && !emails ? (
         <ErrorState title="Couldn't load job emails" description={loadError} onRetry={load} />
       ) : !emails ? <Skeleton rows={4} height={88} label="Loading job emails…" /> : shown.length === 0 ? (
         filter ? (
           <EmptyState icon={Inbox} title="No emails of this type" description="Try another filter or show all job emails."
             action={{ label: 'Show all', onClick: () => setFilter('') }} />
         ) : (
-          <EmptyState icon={Inbox} title="No job emails yet" description="Scan Gmail to pull in interview invites, offers and rejections from the last 14 days."
-            action={{ label: scanning ? 'Scanning…' : 'Check Gmail', icon: RefreshCw, onClick: scan, disabled: scanning }} />
+          <EmptyState icon={Inbox} title="No job emails yet" description="Press “Check for new emails” to pull in interview invites, offers and rejections from the last 14 days. Replies show up after you apply or reach out."
+            action={{ label: 'Reach out to people', to: '/outreach' }} />
         )
       ) : (
         <div className="space-y-3">{shown.map((e) => <EmailCard key={e.id} email={e} onHandled={markHandled} />)}</div>

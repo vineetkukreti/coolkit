@@ -83,6 +83,12 @@ def select_resume(
     Returns the file path to the best-matching resume.
     Falls back to default if no variant file exists or no strong match.
     """
+    # The variants above are the legacy owner's files in assets/. Any other user
+    # gets "" → the sender falls back to THEIR uploaded resume (profile.resume_path).
+    from user_settings import is_legacy_owner
+    if not is_legacy_owner():
+        return ""
+
     text = f"{role} {content} {company}".lower()
 
     # Score each variant
