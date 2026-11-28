@@ -3274,3 +3274,25 @@ In prod mode, any non-`/api` GET/HEAD that would 404, and whose last path segmen
 - [Database Schema](DATABASE_SCHEMA.md) -- All tables, relationships, key queries
 - [Services Reference](SERVICES_REFERENCE.md) -- Every service, function, and constant
 - [Setup Guide](SETUP_GUIDE.md) -- Installation, configuration, usage
+
+## Job-search CRM (per-user)
+
+All endpoints need `Authorization: Bearer <token>` and only touch the caller's DB. Every change writes an `activities` row.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/contacts?q=&segment=all\|recruiters\|hiring_managers\|referrals\|follow_up` | List + segment counts |
+| POST | `/api/contacts` | `{name, title, company, email, linkedin, relationship, notes, lead_id?}`; email unique (case-insensitive) |
+| POST | `/api/contacts/import` | From `email_outreach` + `pipeline_leads`, dedupe by email, idempotent |
+| GET/PATCH/DELETE | `/api/contacts/{id}` | Detail includes leads, tasks, activities |
+| POST | `/api/contacts/{id}/interactions` | `{kind, notes, at?}`; sets last_contacted |
+| POST/DELETE | `/api/contacts/{id}/leads/{lead_id}` | Link / unlink |
+| GET/POST | `/api/tasks` | `{title, due?, lead_id?, contact_id?}` |
+| PATCH/DELETE | `/api/tasks/{id}` | `{title?, due?, done?}` |
+| GET/POST | `/api/interviews` | `?start=&end=&lead_id=`; body `{lead_id, start_at, end_at?, round, type, location, interviewers, notes, prep_items[]}` |
+| GET/PATCH/DELETE | `/api/interviews/{id}` | |
+| POST | `/api/interviews/{id}/prep` | Runs `services.ai_tools.interview_prep`, stores kit, seeds checklist |
+| GET | `/api/interviews/export.ics?start=&end=&id=` | RFC 5545 calendar (floating local times) |
+| GET/PATCH | `/api/crm/leads/{lead_id}` | Record view: stage, details, contacts, tasks, interviews, activities |
+| POST | `/api/crm/leads/{lead_id}/stage` | `{stage: saved\|applied\|screening\|interview\|offer\|closed}` |
+| POST | `/api/crm/leads/{lead_id}/entries` | `{kind: note\|call, content}` |

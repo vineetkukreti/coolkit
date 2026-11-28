@@ -19,8 +19,8 @@ const NAV_GROUPS = [
       { to: '/', icon: House, label: 'Today' },
       { to: '/find', icon: Compass, label: 'Discover' },
       { to: '/pipeline', icon: Kanban, label: 'Pipeline' },
-      { icon: Users, label: 'Contacts', soon: true },
-      { icon: CalendarClock, label: 'Interviews', soon: true },
+      { to: '/contacts', icon: Users, label: 'Contacts' },
+      { to: '/interviews', icon: CalendarClock, label: 'Interviews' },
     ],
   },
   {

@@ -397,6 +397,11 @@ def api_pipeline_update_stage(req: PipelineUpdateStage):
         "INSERT INTO pipeline_events (lead_id, event_type, title, content) VALUES (?, 'stage_change', ?, ?)",
         (req.lead_id, f"Status \u2192 {req.stage.title()}", f"Moved from {old_stage} to {req.stage}"),
     )
+    # CRM: keep the stepper stage in step and record the change on the activity timeline.
+    from services.crm import LEGACY_TO_CRM, log_activity
+    db_conn.execute("UPDATE pipeline_leads SET crm_stage = ? WHERE id = ?", (LEGACY_TO_CRM.get(req.stage), req.lead_id))
+    log_activity(db_conn, entity_type="lead", entity_id=req.lead_id, lead_id=req.lead_id, type="stage_change",
+                 title=f"Stage moved to {req.stage.title()}", detail=f"{old_stage} \u2192 {req.stage}")
     db_conn.commit()
     return {"status": "ok", "message": f"Lead moved to {req.stage}"}
 
@@ -413,6 +418,9 @@ def api_pipeline_add_note(req: PipelineAddNote):
         "INSERT INTO pipeline_events (lead_id, event_type, title, content) VALUES (?, 'note', 'Note Added', ?)",
         (req.lead_id, req.content),
     )
+    from services.crm import log_activity
+    log_activity(db_conn, entity_type="lead", entity_id=req.lead_id, lead_id=req.lead_id, type="note",
+                 title="Note added", detail=req.content)
     db_conn.execute("UPDATE pipeline_leads SET updated_at = datetime('now') WHERE id = ?", (req.lead_id,))
     db_conn.commit()
     return {"status": "ok"}

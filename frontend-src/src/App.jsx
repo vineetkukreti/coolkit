@@ -18,6 +18,8 @@ import OutreachPage from './pages/OutreachPage'
 import InsightsPage from './pages/InsightsPage'
 import Pipeline from './pages/Pipeline'
 import LeadDetail from './pages/LeadDetail'
+import Contacts from './pages/Contacts'
+import Interviews from './pages/Interviews'
 import AITools from './pages/AITools'
 import ResumeBuilder from './pages/ResumeBuilder'
 import MarketIntel from './pages/MarketIntel'
@@ -135,6 +137,8 @@ function AppShell() {
             <Route path="/inbox" element={<JobInbox />} />
             <Route path="/pipeline" element={<Pipeline />} />
             <Route path="/pipeline/:id" element={<LeadDetail />} />
+            <Route path="/contacts" element={<Contacts />} />
+            <Route path="/interviews" element={<Interviews />} />
             <Route path="/insights" element={<InsightsPage />} />
             <Route path="/ai-tools" element={<AITools />} />
             <Route path="/resume-builder" element={<ResumeBuilder />} />

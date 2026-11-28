@@ -296,6 +296,79 @@ CREATE INDEX IF NOT EXISTS idx_education_demands_job ON education_demands(job_id
 """
 
 
+# Job-search CRM (per-user). pipeline_leads is the hub; everything links to it.
+CRM_SCHEMA = """
+CREATE TABLE IF NOT EXISTS contacts (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    name            TEXT NOT NULL,
+    title           TEXT,
+    company         TEXT,
+    email           TEXT,
+    linkedin        TEXT,
+    relationship    TEXT DEFAULT 'recruiter' CHECK(relationship IN ('recruiter', 'hiring_manager', 'referral', 'peer')),
+    notes           TEXT,
+    last_contacted  TEXT,
+    source          TEXT DEFAULT 'manual',
+    created_at      TEXT DEFAULT (datetime('now')),
+    updated_at      TEXT DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_contacts_email ON contacts(lower(email)) WHERE email IS NOT NULL AND email != '';
+
+CREATE TABLE IF NOT EXISTS lead_contacts (
+    lead_id         INTEGER NOT NULL REFERENCES pipeline_leads(id) ON DELETE CASCADE,
+    contact_id      INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+    created_at      TEXT DEFAULT (datetime('now')),
+    PRIMARY KEY (lead_id, contact_id)
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    lead_id         INTEGER REFERENCES pipeline_leads(id) ON DELETE CASCADE,
+    contact_id      INTEGER REFERENCES contacts(id) ON DELETE SET NULL,
+    title           TEXT NOT NULL,
+    due             TEXT,
+    done            INTEGER DEFAULT 0,
+    done_at         TEXT,
+    created_at      TEXT DEFAULT (datetime('now')),
+    updated_at      TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_tasks_lead ON tasks(lead_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(done, due);
+
+CREATE TABLE IF NOT EXISTS interviews (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    lead_id         INTEGER NOT NULL REFERENCES pipeline_leads(id) ON DELETE CASCADE,
+    round           TEXT,
+    type            TEXT DEFAULT 'video' CHECK(type IN ('phone', 'video', 'onsite', 'technical', 'take_home', 'other')),
+    start_at        TEXT NOT NULL,
+    end_at          TEXT,
+    location        TEXT,
+    interviewers    TEXT,
+    status          TEXT DEFAULT 'scheduled' CHECK(status IN ('scheduled', 'completed', 'cancelled')),
+    notes           TEXT,
+    prep_items      TEXT DEFAULT '[]',
+    prep_kit        TEXT,
+    created_at      TEXT DEFAULT (datetime('now')),
+    updated_at      TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_interviews_start ON interviews(start_at);
+
+CREATE TABLE IF NOT EXISTS activities (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    lead_id         INTEGER REFERENCES pipeline_leads(id) ON DELETE CASCADE,
+    contact_id      INTEGER REFERENCES contacts(id) ON DELETE SET NULL,
+    entity_type     TEXT NOT NULL,
+    entity_id       INTEGER,
+    type            TEXT NOT NULL,
+    title           TEXT,
+    detail          TEXT,
+    created_at      TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_activities_lead ON activities(lead_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_activities_contact ON activities(contact_id, created_at);
+"""
+
+
 _URL_RE = re.compile(r'https?://[^\s<>")\]]+')
 
 
@@ -371,6 +444,11 @@ def run_migrations(conn):
         "ALTER TABLE pipeline_leads ADD COLUMN application_id INTEGER REFERENCES applications(id)",
         # Post-apply outcome from inbox tracking (status keeps its CHECK constraint)
         "ALTER TABLE applications ADD COLUMN outcome TEXT",
+        # CRM: application-record fields on the pipeline hub
+        "ALTER TABLE pipeline_leads ADD COLUMN crm_stage TEXT",
+        "ALTER TABLE pipeline_leads ADD COLUMN resume_version TEXT",
+        "ALTER TABLE pipeline_leads ADD COLUMN salary_expectation TEXT",
+        "ALTER TABLE pipeline_leads ADD COLUMN applied_at TEXT",
     ]
     for sql in migrations:
         try:
@@ -381,6 +459,7 @@ def run_migrations(conn):
     conn.execute("CREATE INDEX IF NOT EXISTS idx_posts_smart_score ON posts(smart_score) WHERE smart_score IS NOT NULL")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_posts_source ON posts(source)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_outreach_reply ON email_outreach(reply_detected_at)")
+    conn.executescript(CRM_SCHEMA)
     conn.commit()
 
 
