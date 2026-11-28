@@ -82,8 +82,10 @@ def collect_opportunities(conn: sqlite3.Connection) -> list[dict]:
     linked_outreach: set[int] = set()
     linked_apps: set[int] = set()
 
+    has_crm = "crm_stage" in {c[1] for c in conn.execute("PRAGMA table_info(pipeline_leads)")}
+    crm_col = "pl.crm_stage" if has_crm else "NULL"
     for r in conn.execute(
-        "SELECT pl.stage, pl.source, pl.outreach_id, pl.application_id, eo.outreach_type, eo.reply_type, "
+        f"SELECT {crm_col} AS crm_stage, pl.stage, pl.source, pl.outreach_id, pl.application_id, eo.outreach_type, eo.reply_type, "
         "eo.status AS eo_status, eo.sent_at, eo.reply_detected_at, a.platform "
         "FROM pipeline_leads pl LEFT JOIN email_outreach eo ON eo.id = pl.outreach_id "
         "LEFT JOIN applications a ON a.id = pl.application_id"):
@@ -91,6 +93,11 @@ def collect_opportunities(conn: sqlite3.Connection) -> list[dict]:
             linked_outreach.add(r["outreach_id"])
         if r["application_id"]:
             linked_apps.add(r["application_id"])
+        if r["crm_stage"] == "saved":
+            # Prepared but not sent yet: counts as Saved only, not Applied/contacted.
+            opps.append({"rank": 0, "channel": _channel_from(r["source"], r["outreach_type"], r["platform"]),
+                         "contacted": False, "replied": False, "resume_version": None, "response_days": None})
+            continue
         rank = _PIPELINE_RANK.get(r["stage"], 1)
         if rank == 2 and r["stage"] == "replied":
             rank = max(rank, min(_email_rank(r["eo_status"], r["reply_type"]), 3))

@@ -148,4 +148,23 @@ def prepare_application(conn: sqlite3.Connection, job: dict) -> dict:
         lead = conn.execute("SELECT id FROM pipeline_leads WHERE application_id = ?", (app_id,)).fetchone()
     if not lead:
         return {"status": "error", "error": "Could not create the application record"}
+    _seed_saved_lead(conn, lead["id"], job, url)
     return {"status": "ok", "lead_id": lead["id"], "application_id": app_id, "created": created}
+
+
+def _seed_saved_lead(conn: sqlite3.Connection, lead_id: int, job: dict, url: str) -> None:
+    """A prepared job hasn't been sent yet: mark it Saved (not Applied) and hand the
+    job description to Apply Studio so the user doesn't have to paste it again."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(pipeline_leads)")}
+    if "crm_stage" in cols:
+        conn.execute("UPDATE pipeline_leads SET crm_stage = 'saved' WHERE id = ? AND crm_stage IS NULL", (lead_id,))
+    has_studio = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='apply_studio'").fetchone()
+    desc = (job.get("description") or "").strip()
+    if has_studio and (desc or url):
+        conn.execute("INSERT OR IGNORE INTO apply_studio (lead_id, jd_text, apply_url) VALUES (?, ?, ?)",
+                     (lead_id, desc[:20000], url))
+        if desc:
+            conn.execute("UPDATE apply_studio SET jd_text = ? WHERE lead_id = ? AND COALESCE(jd_text, '') = ''",
+                         (desc[:20000], lead_id))
+    conn.commit()

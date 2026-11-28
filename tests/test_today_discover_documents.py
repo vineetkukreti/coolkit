@@ -163,3 +163,17 @@ def test_document_upload_rejects_bad_type(make_user, client):
     r = client.post("/api/documents/upload", headers=h, data={"kind": "other"},
                     files={"file": ("x.exe", b"MZ", "application/octet-stream")})
     assert r.status_code == 400
+
+
+def test_prepared_job_is_saved_not_applied_and_seeds_studio(make_user, client):
+    h, _ = make_user("seed@example.com")
+    job = {"url": "https://jobs.test/fde", "title": "Forward Deployed Engineer", "company": "Acme",
+           "description": "Python, FastAPI and Kubernetes. Work on-site with customers."}
+    lead_id = client.post("/api/discover/prepare", json={"job": job}, headers=h).json()["lead_id"]
+
+    studio = client.get(f"/api/studio/{lead_id}", headers=h).json()
+    jd = studio.get("jd_text") or (studio.get("studio") or {}).get("jd_text")
+    assert jd and "Kubernetes" in jd
+
+    funnel = {s["stage"].lower(): s["count"] for s in client.get("/api/insights/overview", headers=h).json()["funnel"]}
+    assert funnel["saved"] == 1 and funnel["applied"] == 0
