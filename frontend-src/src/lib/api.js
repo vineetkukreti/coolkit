@@ -331,4 +331,36 @@ export const api = {
 
   // Funnel Analytics
   getPipelineFunnel: () => request('/pipeline/funnel'),
+
+  // Today / Discover / Documents (routes/workspace.py)
+  getNextActions: (group = 'all') => request(`/today/next-actions?group=${encodeURIComponent(group)}`),
+  getTodaySummary: () => request('/today/summary'),
+  whyMatch: (job) => request('/discover/why-match', { method: 'POST', body: JSON.stringify({ job }) }),
+  prepareApplication: (job) => request('/discover/prepare', { method: 'POST', body: JSON.stringify({ job }) }),
+  getDocuments: () => request('/documents'),
+  deleteDocument: (id) => request(`/documents/${id}`, { method: 'DELETE' }),
+  uploadDocument: async (file, kind = 'other') => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('kind', kind)
+    const token = tokenStore.get()
+    const res = await fetch(`${BASE}/documents/upload`, {
+      method: 'POST', body: form, headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.message || (typeof body.detail === 'string' && body.detail) || 'Upload failed')
+    return body
+  },
+  /** Fetch a document with the auth header and trigger a browser download. */
+  downloadDocument: async (id, name = 'document') => {
+    const token = tokenStore.get()
+    const res = await fetch(`${BASE}/documents/${id}/file`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Download failed')
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = name
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  },
 }

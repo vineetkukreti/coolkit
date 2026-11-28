@@ -10,7 +10,7 @@ import { FOCUS_RING } from './ui/Button'
 import Badge from './ui/Badge'
 
 // Ledger IA (DESIGN_SYSTEM.md §5, §6.8): ≤10 items, Settings lives in the user menu.
-// Routes without a nav item stay reachable: /resume-builder (via Documents), /market (Insights tab),
+// Routes without a nav item stay reachable: /resume-builder (from Documents), /market (Insights tab),
 // /agents (user menu), /skills, /logs.
 const NAV_GROUPS = [
   {
@@ -29,8 +29,7 @@ const NAV_GROUPS = [
       { to: '/apply', icon: Zap, label: 'Apply' },
       { to: '/outreach', icon: Send, label: 'Outreach' },
       { to: '/inbox', icon: Inbox, label: 'Inbox' },
-      // Documents hub is not built yet; the resume builder is its first document tool.
-      { to: '/resume-builder', icon: FileText, label: 'Documents' },
+      { to: '/documents', icon: FileText, label: 'Documents', also: ['/resume-builder'] },
     ],
   },
   {
@@ -180,7 +179,12 @@ export default function Sidebar() {
   return (
     <aside className="w-60 min-h-screen bg-surface border-r border-border flex flex-col px-3 py-5 shrink-0">
       <div className="flex items-center gap-2.5 mb-5 px-2.5">
-        <div className="w-6 h-6 bg-text-primary rounded-md" aria-hidden="true" />
+        {/* Brand mark: neutral tile with a "c" + check glyph cut in the surface colour (was a blank tile). */}
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0 text-text-primary">
+          <rect width="24" height="24" rx="6" fill="currentColor" />
+          <path d="M14.5 8.2A5 5 0 1 0 14.5 15.8" fill="none" stroke="var(--surface)" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M12.8 12.2l1.7 1.7 3.3-3.6" fill="none" stroke="var(--surface)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
         <span className="text-[15px] font-semibold text-text-primary">coolkit</span>
       </div>
 

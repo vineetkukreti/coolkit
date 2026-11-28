@@ -3268,6 +3268,26 @@ In prod mode, any non-`/api` GET/HEAD that would 404, and whose last path segmen
 
 ---
 
+## Today, Discover, Documents (`routes/workspace.py`)
+
+All per-user (current user's DB). Errors: `{status:"error", message}`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/today/next-actions?group=all\|followups\|apply\|prep&limit=50` | Ranked `{actions[], counts}`. Kinds: reply, prep, followup (7d no reply, max 2), apply (smart_score >= 6.5, last 14d, not acted on), stale (applied, >7d). One action per lead. |
+| GET | `/api/today/summary` | `active_applications, response_rate, interviews_scheduled, followups_overdue, funnel[]` |
+| POST | `/api/discover/why-match` | `{job:{title,company,location,description?}}` → `{fit 0-100, bullets[3-5], matched_skills, gaps, company_signal}` (deterministic, vs the user's career profile) |
+| POST | `/api/discover/prepare` | `{job:{url,title,company,location}}` → saves a pending application + pipeline lead → `{lead_id, application_id, created}` |
+| GET | `/api/documents` | `{resumes[], others[]}`; generated Resume Builder versions are saved automatically by `/api/resume-builder/generate` |
+| POST | `/api/documents/upload` | multipart `file`, `kind` = cover_letter \| offer_letter \| other \| resume (10 MB, pdf/doc/docx/txt/md/tex/rtf/odt) |
+| POST | `/api/documents/resume-version` | `{role, latex}` save a version manually |
+| GET | `/api/documents/{id}/file` | download (LaTeX for generated versions) |
+| DELETE | `/api/documents/{id}` | |
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "localhost:8000/api/today/next-actions?group=followups"
+```
+
 ## See Also
 
 - [Architecture](ARCHITECTURE.md) -- System design, threading, component interactions

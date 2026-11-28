@@ -151,6 +151,8 @@ def search_jobs(req: SearchRequest):
     if not req.location and cp.get("locations"):
         req.location = cp["locations"][0]
         defaulted.append("location")
+    # The UI sends display names ("LinkedIn"); match case-insensitively.
+    req.platforms = [str(p).lower() for p in req.platforms]
     all_jobs = []
     if "linkedin" in req.platforms:
         all_jobs.extend(scrape_linkedin(req.keywords, req.location, req.max_jobs))
