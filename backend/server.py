@@ -275,6 +275,7 @@ from routes.agents import router as agents_router
 from routes.me import router as me_router
 from routes.workspace import router as workspace_router
 from routes.studio import router as studio_router
+from routes.crm import router as crm_router
 
 app.include_router(auth_router)
 app.include_router(jobs_router)
@@ -296,6 +297,7 @@ app.include_router(agents_router)
 app.include_router(me_router)
 app.include_router(workspace_router)
 app.include_router(studio_router)
+app.include_router(crm_router)
 
 # ───────────────────────────────────────────────
 # Auto-start IMAP reply polling on startup

@@ -376,4 +376,61 @@ export const api = {
   studioAddEvidence: (text) => request('/studio/profile-evidence', { method: 'POST', body: JSON.stringify({ text }) }),
   // Only called from the explicit "Submit" click; confirm must be literally true.
   studioSubmit: (leadId, method) => request(`/studio/${leadId}/submit`, { method: 'POST', body: JSON.stringify({ confirm: true, method }) }),
+
+  // CRM: contacts
+  getContacts: ({ q = '', segment = 'all' } = {}) => request(`/contacts?q=${encodeURIComponent(q)}&segment=${encodeURIComponent(segment)}`),
+  getContact: (id) => request(`/contacts/${id}`),
+  createContact: (data) => request('/contacts', { method: 'POST', body: JSON.stringify(data) }),
+  updateContact: (id, data) => request(`/contacts/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteContact: (id) => request(`/contacts/${id}`, { method: 'DELETE' }),
+  importContacts: () => request('/contacts/import', { method: 'POST' }),
+  logContactInteraction: (id, data) => request(`/contacts/${id}/interactions`, { method: 'POST', body: JSON.stringify(data) }),
+  linkContact: (contactId, leadId) => request(`/contacts/${contactId}/leads/${leadId}`, { method: 'POST' }),
+  unlinkContact: (contactId, leadId) => request(`/contacts/${contactId}/leads/${leadId}`, { method: 'DELETE' }),
+
+  // CRM: tasks
+  getTasks: ({ leadId, contactId, includeDone = true } = {}) => {
+    const p = new URLSearchParams({ include_done: String(includeDone) })
+    if (leadId != null) p.set('lead_id', leadId)
+    if (contactId != null) p.set('contact_id', contactId)
+    return request(`/tasks?${p}`)
+  },
+  createTask: (data) => request('/tasks', { method: 'POST', body: JSON.stringify(data) }),
+  updateTask: (id, data) => request(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteTask: (id) => request(`/tasks/${id}`, { method: 'DELETE' }),
+
+  // CRM: interviews
+  getInterviews: ({ start, end, leadId } = {}) => {
+    const p = new URLSearchParams()
+    if (start) p.set('start', start)
+    if (end) p.set('end', end)
+    if (leadId != null) p.set('lead_id', leadId)
+    return request(`/interviews?${p}`)
+  },
+  createInterview: (data) => request('/interviews', { method: 'POST', body: JSON.stringify(data) }),
+  updateInterview: (id, data) => request(`/interviews/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteInterview: (id) => request(`/interviews/${id}`, { method: 'DELETE' }),
+  generateInterviewPrep: (id) => request(`/interviews/${id}/prep`, { method: 'POST' }),
+  /** Fetches the .ics with the auth header and triggers a download. */
+  downloadInterviewsIcs: async ({ start, end, id } = {}) => {
+    const p = new URLSearchParams()
+    if (start) p.set('start', start)
+    if (end) p.set('end', end)
+    if (id) p.set('id', id)
+    const token = tokenStore.get()
+    const res = await fetch(`${BASE}/interviews/export.ics?${p}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    if (!res.ok) throw new Error('Calendar export failed')
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = id ? `interview-${id}.ics` : 'interviews.ics'
+    a.click()
+    URL.revokeObjectURL(url)
+  },
+
+  // CRM: application record
+  getLeadCrm: (leadId) => request(`/crm/leads/${leadId}`),
+  moveLeadStage: (leadId, stage) => request(`/crm/leads/${leadId}/stage`, { method: 'POST', body: JSON.stringify({ stage }) }),
+  updateLeadDetails: (leadId, data) => request(`/crm/leads/${leadId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  addLeadEntry: (leadId, kind, content) => request(`/crm/leads/${leadId}/entries`, { method: 'POST', body: JSON.stringify({ kind, content }) }),
 }
