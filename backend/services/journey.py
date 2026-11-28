@@ -59,7 +59,7 @@ def get_journey() -> dict:
             "apply": _any(conn, "SELECT 1 FROM applications WHERE status = 'applied' LIMIT 1"),
             "outreach": _any(conn, "SELECT 1 FROM email_outreach "
                                    "WHERE status IN ('sent', 'replied', 'bounced') OR sent_at IS NOT NULL LIMIT 1"),
-            "track": (_any(conn, "SELECT 1 FROM pipeline_leads WHERE stage <> 'applied' LIMIT 1")
+            "track": (_any(conn, "SELECT 1 FROM pipeline_leads WHERE stage NOT IN ('applied', 'saved') LIMIT 1")
                       or _any(conn, "SELECT 1 FROM email_outreach WHERE status = 'replied' LIMIT 1")
                       or _any(conn, "SELECT 1 FROM applications WHERE outcome IS NOT NULL LIMIT 1")
                       or _any(conn, "SELECT 1 FROM job_emails WHERE application_id IS NOT NULL LIMIT 1")),

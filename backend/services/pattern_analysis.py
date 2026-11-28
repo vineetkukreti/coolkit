@@ -56,7 +56,7 @@ def analyze_patterns(conn: sqlite3.Connection) -> dict:
 
     # ── metadata ──────────────────────────────────────────────────────────
     total_sent = _scalar(conn, "SELECT COUNT(*) FROM email_outreach WHERE status = 'sent'")
-    total_leads = _scalar(conn, "SELECT COUNT(*) FROM pipeline_leads")
+    total_leads = _scalar(conn, "SELECT COUNT(*) FROM pipeline_leads WHERE stage <> 'saved'")
 
     date_range = {"from": None, "to": None}
     row = conn.execute(

@@ -335,8 +335,12 @@ def test_search_defaults_from_career_profile(client, owner_and_guest, monkeypatc
     _, _, hg, _ = owner_and_guest
     import routes.jobs as rj
     calls = []
-    monkeypatch.setattr(rj, "scrape_linkedin", lambda k, l, n: calls.append((k, l)) or [])
-    monkeypatch.setattr(rj, "scrape_naukri", lambda k, l, n: [])
+    from services import job_search
+    li_calls = []
+    monkeypatch.setattr(rj, "scrape_linkedin", lambda k, l, n: li_calls.append((k, l)) or [])
+    # Browser-free providers receive the (defaulted) keywords/location; no network here.
+    monkeypatch.setattr(job_search, "search",
+                        lambda k, l, **kw: calls.append((k, l)) or {"jobs": [], "providers": []})
 
     r = client.post("/api/search", headers=hg, json={"keywords": "", "location": ""})
     assert r.status_code == 400 and r.json()["profile_complete"] is False
@@ -351,3 +355,4 @@ def test_search_defaults_from_career_profile(client, owner_and_guest, monkeypatc
     r = client.post("/api/search", headers=hg, json={"keywords": "Payroll Officer", "location": "York",
                                                       "platforms": ["linkedin"]})
     assert r.json()["defaulted_from_profile"] is False and calls[-1] == ("Payroll Officer", "York")
+    assert li_calls == []  # guest never drives the owner's LinkedIn

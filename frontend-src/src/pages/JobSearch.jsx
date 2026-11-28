@@ -8,8 +8,7 @@ import {
   ExternalLink,
   Undo2,
   RefreshCw,
-  Bookmark,
-  Check,
+  Globe,
 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
@@ -17,45 +16,7 @@ import { useToast } from "../components/Toast";
 import Button from "../components/ui/Button";
 import { EmptyState, ErrorState } from "../components/ui/States";
 import { SEARCHED_KEY } from "../lib/journey";
-
-const PLATFORMS = ["LinkedIn", "Naukri", "Wellfound"];
-
-function MatchBadge({ score }) {
-  if (score >= 80) {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-success-bg text-success">
-        {score}%
-      </span>
-    );
-  }
-  if (score >= 60) {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-warning-bg text-warning">
-        {score}%
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold text-fg-muted bg-bg-tertiary">
-      {score}%
-    </span>
-  );
-}
-
-function PlatformChip({ label, active, onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`px-3 py-1 rounded-full text-sm font-medium border transition-all duration-150 cursor-pointer ${
-        active
-          ? "border-accent bg-accent-bg text-accent"
-          : "border-border bg-bg-tertiary text-fg-secondary hover:border-fg-muted"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
+import { ResultsTable, ProviderSummary, SearchLinksRow } from "../components/discover/SearchResults";
 
 function Spinner({ size = 16 }) {
   return (
@@ -91,10 +52,11 @@ export default function JobSearch() {
 
   const [keywords, setKeywords] = useState("");
   const [location, setLocation] = useState("");
-  const [maxJobs, setMaxJobs] = useState(20);
-  const [activePlatforms, setActivePlatforms] = useState(new Set(PLATFORMS));
+  const [maxJobs, setMaxJobs] = useState(30);
+  const [includeRemote, setIncludeRemote] = useState(false);
   const [jobs, setJobs] = useState([]);
-  const [total, setTotal] = useState(0);
+  const [providers, setProviders] = useState([]);
+  const [searchLinks, setSearchLinks] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [searchError, setSearchError] = useState(null);
@@ -111,19 +73,6 @@ export default function JobSearch() {
       Object.values(skipUndoRef.current).forEach(({ timeoutId }) => clearTimeout(timeoutId))
     }
   }, [])
-
-  function togglePlatform(platform) {
-    setActivePlatforms((prev) => {
-      const next = new Set(prev);
-      if (next.has(platform)) {
-        if (next.size === 1) return prev;
-        next.delete(platform);
-      } else {
-        next.add(platform);
-      }
-      return next;
-    });
-  }
 
   // Prefill from the URL (?q=&loc=), else from the career profile. ?auto=1 runs the search once.
   useEffect(() => {
@@ -158,11 +107,11 @@ export default function JobSearch() {
   async function handleSave(job) {
     setRowState(job.url, "save");
     try {
-      const r = await api.saveJob(job);
+      const r = await api.saveToPipeline(job);
       setSaved((prev) => new Set(prev).add(job.url));
       toast({
         type: "success",
-        title: r?.status === "duplicate" ? "Already in your pipeline" : "Saved to pipeline",
+        title: r?.duplicate ? `Already in your pipeline (${r.stage})` : "Saved to pipeline",
         description: `${job.title} at ${job.company || "Unknown"}`,
       });
     } catch (err) {
@@ -178,21 +127,25 @@ export default function JobSearch() {
     runSearch(keywords, location);
   }
 
-  async function runSearch(kw, where) {
+  async function runSearch(kw, where, remote = includeRemote) {
     setLoading(true);
     setSearched(true);
     setSearchError(null);
     setJobs([]);
-    setTotal(0);
+    setProviders([]);
+    setSearchLinks([]);
+    const loc = where.trim();
+    const withRemote = remote && !/remote/i.test(loc) ? (loc ? `${loc} / Remote` : "Remote") : loc;
     try {
       const result = await api.searchJobs({
         keywords: kw.trim(),
-        location: where.trim(),
-        platforms: Array.from(activePlatforms),
+        location: withRemote,
+        platforms: ["linkedin"], // used only for the owner account; ignored otherwise
         max_jobs: Number(maxJobs),
       });
-      setJobs(result.jobs || []);
-      setTotal(result.total || 0);
+      setJobs((result.jobs || []).filter((j) => !j.is_search_link));
+      setProviders(result.providers || []);
+      setSearchLinks(result.search_links || []);
       localStorage.setItem(SEARCHED_KEY, "true");
     } catch (err) {
       setSearchError(err?.message || "Search failed. Please try again.");
@@ -300,7 +253,7 @@ export default function JobSearch() {
     });
   }
 
-  const filteredJobs = jobs.filter((j) => activePlatforms.has(j.platform));
+  const filteredJobs = jobs;
 
   return (
     <div className="text-text-primary font-sans px-8 py-6 max-w-7xl">
@@ -378,19 +331,15 @@ export default function JobSearch() {
 
       {/* Filter Chips Row */}
       <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <span className="text-fg-muted text-sm font-medium">Platforms:</span>
-          <div className="flex items-center gap-2">
-            {PLATFORMS.map((p) => (
-              <PlatformChip
-                key={p}
-                label={p}
-                active={activePlatforms.has(p)}
-                onClick={() => togglePlatform(p)}
-              />
-            ))}
-          </div>
-        </div>
+        <label className="inline-flex items-center gap-2 text-sm text-text-secondary cursor-pointer">
+          <input
+            type="checkbox"
+            checked={includeRemote}
+            onChange={(e) => setIncludeRemote(e.target.checked)}
+            className="accent-[var(--accent)]"
+          />
+          <Globe size={14} aria-hidden="true" /> Include remote jobs
+        </label>
         <div className="flex items-center gap-3">
         {prefillNote && !searched && <span className="text-[13px] text-text-secondary">{prefillNote}</span>}
         {searched && !loading && !searchError && (
@@ -455,141 +404,35 @@ export default function JobSearch() {
         {!loading && searched && !searchError && filteredJobs.length === 0 && (
           <EmptyState
             icon={Briefcase}
-            title="No jobs found"
-            description="Try a broader job title, a different location, or turn on more platforms."
+            title="No matching jobs in the public job boards"
+            description={`Try a shorter title (e.g. "HR Business Partner" → "HRBP" or "HR"), a country instead of a city${includeRemote ? "" : ", or include remote jobs"}. You can also open the search on Naukri or Wellfound below.`}
+            action={!includeRemote ? {
+              label: "Include remote and search again",
+              icon: Globe,
+              onClick: () => { setIncludeRemote(true); runSearch(keywords, location, true); },
+            } : undefined}
           />
         )}
 
         {/* Table */}
         {!loading && !searchError && filteredJobs.length > 0 && (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-bg-tertiary border-b border-border">
-                <th className="text-left px-5 py-3 text-fg-muted font-semibold tracking-wide uppercase text-xs">
-                  Job Title
-                </th>
-                <th className="text-left px-5 py-3 text-fg-muted font-semibold tracking-wide uppercase text-xs">
-                  Company
-                </th>
-                <th className="text-left px-5 py-3 text-fg-muted font-semibold tracking-wide uppercase text-xs">
-                  Location
-                </th>
-                <th className="text-left px-5 py-3 text-fg-muted font-semibold tracking-wide uppercase text-xs">
-                  Match
-                </th>
-                <th className="text-left px-5 py-3 text-fg-muted font-semibold tracking-wide uppercase text-xs">
-                  Platform
-                </th>
-                <th className="text-right px-5 py-3 text-fg-muted font-semibold tracking-wide uppercase text-xs">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredJobs.map((job, idx) => {
-                const rowState = rowLoading[job.url] || null;
-                const isRowBusy = rowState !== null;
-
-                return (
-                  <tr
-                    key={job.url || idx}
-                    className="border-b border-border last:border-0 hover:bg-bg-tertiary/50 transition-colors"
-                  >
-                    {/* Job Title */}
-                    <td className="px-5 py-4 max-w-xs">
-                      <a
-                        href={job.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-semibold text-fg-primary hover:text-accent transition-colors line-clamp-1"
-                      >
-                        {job.title}
-                      </a>
-                      {job.matched_skills && job.matched_skills.length > 0 && (
-                        <p className="text-fg-muted text-xs mt-0.5 line-clamp-1">
-                          {job.matched_skills.join(", ")}
-                        </p>
-                      )}
-                    </td>
-
-                    {/* Company */}
-                    <td className="px-5 py-4 text-fg-secondary whitespace-nowrap">
-                      {job.company || "—"}
-                    </td>
-
-                    {/* Location */}
-                    <td className="px-5 py-4 text-fg-secondary whitespace-nowrap">
-                      {job.location || "—"}
-                    </td>
-
-                    {/* Match */}
-                    <td className="px-5 py-4">
-                      {job.match_score !== undefined &&
-                      job.match_score !== null ? (
-                        <MatchBadge score={job.match_score} />
-                      ) : (
-                        <span className="text-fg-muted">—</span>
-                      )}
-                    </td>
-
-                    {/* Platform */}
-                    <td className="px-5 py-4 text-fg-secondary whitespace-nowrap">
-                      {job.platform || "—"}
-                    </td>
-
-                    {/* Actions */}
-                    <td className="px-5 py-4">
-                      <div className="flex items-center justify-end gap-2">
-                        {/* Save to pipeline: the main per-row action */}
-                        {saved.has(job.url) ? (
-                          <span className="inline-flex items-center gap-1.5 h-7 px-2 text-xs font-medium text-text-secondary">
-                            <Check size={14} aria-hidden="true" /> Saved
-                          </span>
-                        ) : (
-                          <Button
-                            size="sm"
-                            icon={Bookmark}
-                            loading={rowState === "save"}
-                            disabled={isRowBusy}
-                            onClick={() => handleSave(job)}
-                            aria-label={`Save ${job.title} to pipeline`}
-                          >
-                            Save to pipeline
-                          </Button>
-                        )}
-
-                        {/* Open the posting and record it as applied */}
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          icon={ExternalLink}
-                          loading={rowState === "apply"}
-                          disabled={isRowBusy}
-                          onClick={() => handleApply(job)}
-                          title="Opens the job posting in a new tab and marks it as applied"
-                        >
-                          Open &amp; mark applied
-                        </Button>
-
-                        {/* Skip */}
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          icon={XCircle}
-                          disabled={isRowBusy}
-                          onClick={() => handleSkip(job)}
-                        >
-                          Skip
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <ResultsTable
+            jobs={filteredJobs}
+            saved={saved}
+            rowLoading={rowLoading}
+            onSave={handleSave}
+            onApply={handleApply}
+            onSkip={handleSkip}
+          />
         )}
       </div>
+
+      {searched && !loading && !searchError && (
+        <div className="mt-3 flex flex-col gap-2">
+          <ProviderSummary providers={providers} />
+          <SearchLinksRow links={searchLinks} />
+        </div>
+      )}
     </div>
   );
 }

@@ -1291,7 +1291,7 @@ Move a lead to a different pipeline stage.
 | `lead_id` | int | Pipeline lead ID |
 | `stage` | string | Target stage |
 
-Valid stages: `applied`, `replied`, `interviewing`, `offer`, `rejected`
+Valid stages: `saved`, `applied`, `replied`, `interviewing`, `offer`, `rejected`. Moving `saved` to `applied` also logs an `applications` row for the lead's `job_url`.
 
 ```bash
 curl -X POST http://localhost:8000/api/pipeline/update-stage \
@@ -3261,6 +3261,33 @@ If `keywords` or `location` is empty, the value comes from the career profile. `
   "defaulted_from_profile": true, "defaulted_fields": ["keywords", "location"] }
 ```
 If `keywords` is empty and the profile has no target roles, you still get 400 `{status: "error", profile_complete: false, missing}`.
+
+### POST /api/search: browser-free providers
+
+Every user's search now queries public, unauthenticated job APIs in parallel: Remotive, Himalayas, RemoteOK, Working Nomads, Arbeitnow, SmartRecruiters (a fixed company list), HN Who is Hiring, plus Greenhouse, Lever and Ashby boards (`ATS_COMPANIES`, `config/portals.yml` `api:` entries, and `EXTRA_BOARDS` in `services/job_search.py`). Each call has a 10s timeout and the whole search has a 25s budget. Errors are isolated per provider. Results are filtered by keyword (title, or all terms in title and description) and by location (with remote handling), deduped by URL and title|company, then scored with `smart_filter.score_job` against the career profile and sorted by fit. LinkedIn runs only for the legacy owner and only when `"linkedin"` is in `platforms`. Naukri and Wellfound are no longer returned as fake jobs.
+
+```json
+{ "status": "ok", "total": 12, "linkedin_available": false,
+  "jobs": [{ "title": "HR Business Partner - Noida", "company": "Paytm", "location": "Noida, Uttar Pradesh",
+             "url": "https://jobs.lever.co/paytm/...", "platform": "Lever", "provider": "Lever boards",
+             "fit": 6.35, "verdict": "CONSIDER", "top_reason": "Role: ...", "relevance": 1.0 }],
+  "providers": [{ "name": "Lever boards", "count": 10, "fetched": 407 },
+                { "name": "Euraxess", "count": 0, "error": "HTTP 404" }],
+  "search_links": [{ "name": "Naukri", "url": "https://www.naukri.com/hr-business-partner-jobs-in-india" },
+                   { "name": "Wellfound", "url": "https://wellfound.com/jobs?query=..." }] }
+```
+
+### POST /api/pipeline/save-job
+
+Saves a job as a pipeline lead in the `saved` stage. No recipient email is needed. The URL is normalized (fragment and utm/ref params stripped) and used to dedupe within the current user's DB.
+
+Body: `{title, company, url, location, platform, description?, fit?}`. Returns `{status: "ok", duplicate, lead_id, stage, message}`. If `url` is not http(s) or `title` is missing, returns 400 `{status: "error", message}`.
+
+```bash
+curl -X POST http://localhost:8000/api/pipeline/save-job -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"title":"HR Business Partner","company":"Paytm","url":"https://jobs.lever.co/paytm/abc","location":"Noida","platform":"Lever boards","fit":6.4}'
+```
 
 ### SPA fallback (prod mode)
 

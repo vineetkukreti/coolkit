@@ -29,7 +29,7 @@ class SearchRequest(BaseModel):
     keywords: str = ""   # empty → derived from the user's career profile
     location: str = ""   # empty → first location in the user's career profile
     platforms: list[str] = ["linkedin", "naukri", "wellfound"]
-    max_jobs: int = 10
+    max_jobs: int = 30
 
 
 class ApplyRequest(BaseModel):
@@ -105,30 +105,6 @@ def scrape_linkedin(keywords: str, location: str, max_jobs: int) -> list[dict]:
     return jobs
 
 
-def scrape_naukri(keywords: str, location: str, max_jobs: int) -> list[dict]:
-    kw = keywords.replace(" ", "-")
-    loc = location.lower().replace(" ", "-")
-    return [{
-        "title": f"Search: {keywords}",
-        "company": "Open on Naukri.com",
-        "location": location,
-        "url": f"https://www.naukri.com/{kw}-jobs-in-{loc}",
-        "platform": "Naukri", "match_score": 0,
-        "matched_skills": [], "is_search_link": True,
-    }]
-
-
-def scrape_wellfound(keywords: str, location: str, max_jobs: int) -> list[dict]:
-    return [{
-        "title": f"Search: {keywords}",
-        "company": "Open on Wellfound",
-        "location": location,
-        "url": f"https://wellfound.com/jobs?query={quote_plus(keywords)}&location={quote_plus(location)}",
-        "platform": "Wellfound", "match_score": 0,
-        "matched_skills": [], "is_search_link": True,
-    }]
-
-
 # ─── Endpoints ───────────────────────────────────────────────────────────────
 
 @router.post("/api/search")
@@ -151,22 +127,45 @@ def search_jobs(req: SearchRequest):
     if not req.location and cp.get("locations"):
         req.location = cp["locations"][0]
         defaulted.append("location")
-    all_jobs = []
-    if "linkedin" in req.platforms:
-        all_jobs.extend(scrape_linkedin(req.keywords, req.location, req.max_jobs))
-    if "naukri" in req.platforms:
-        all_jobs.extend(scrape_naukri(req.keywords, req.location, req.max_jobs))
-    if "wellfound" in req.platforms:
-        all_jobs.extend(scrape_wellfound(req.keywords, req.location, req.max_jobs))
-    seen = set()
-    unique = []
-    for job in all_jobs:
-        key = job["url"] or f"{job['title']}|{job['company']}"
+    from browser_guard import browser_allowed
+    from services import job_search
+
+    owner = browser_allowed()
+    platforms = {p.lower() for p in (req.platforms or [])}
+    max_jobs = max(1, min(req.max_jobs or 30, 100))
+
+    # Browser-free public APIs — available to every user.
+    res = job_search.search(req.keywords, req.location, max_jobs=max_jobs, cp=cp)
+    jobs, providers = res["jobs"], res["providers"]
+
+    # LinkedIn stays owner-only (shared owner session); non-owners never touch it.
+    if owner and "linkedin" in platforms:
+        try:
+            li = scrape_linkedin(req.keywords, req.location, max_jobs)
+            for j in li:
+                j.setdefault("description", "")
+                j["provider"] = "LinkedIn"
+                j.update(job_search.score(j, cp))
+            providers.insert(0, {"name": "LinkedIn", "count": len(li)})
+            jobs = li + jobs
+        except Exception as e:
+            providers.insert(0, {"name": "LinkedIn", "count": 0, "error": str(e)[:120]})
+
+    seen, unique = set(), []
+    for job in jobs:
+        key = job_search._norm_key(job)
         if key not in seen:
             seen.add(key)
             unique.append(job)
-    unique.sort(key=lambda j: j.get("match_score", 0), reverse=True)
-    return {"jobs": unique, "total": len(unique), "keywords": req.keywords, "location": req.location,
+    unique.sort(key=lambda j: (j.get("fit") if j.get("fit") is not None else -1,
+                               j.get("relevance", 1)), reverse=True)
+
+    # Sites we don't scrape: links only, never counted as results.
+    links = job_search.search_links(req.keywords, req.location)
+    return {"status": "ok", "jobs": unique, "total": len(unique),
+            "providers": providers, "search_links": links,
+            "linkedin_available": owner,
+            "keywords": req.keywords, "location": req.location,
             "defaulted_from_profile": bool(defaulted), "defaulted_fields": defaulted}
 
 

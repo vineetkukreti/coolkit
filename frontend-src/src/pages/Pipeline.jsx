@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 
 const COLUMN_PAGE = 25;   // cards rendered per kanban column before "load more"
 const LIST_PAGE = 50;     // rows per page in list view
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   GitBranch, RefreshCw, SlidersHorizontal, LayoutGrid, List,
   Mail, CheckCircle, Clock, AlertCircle, XCircle, Award, Search, X, Users, AlertTriangle, MoreHorizontal,
@@ -20,6 +20,7 @@ import FilterBar, { useFilters, applyFilters, dateRangeMatch } from "../componen
 
 // Pipeline stage keys mapped onto Ledger stage colours (DESIGN_SYSTEM.md §2 Stage dots).
 const STAGES = [
+  { key: "saved", label: "Saved", ledger: "saved" },
   { key: "applied", label: "Applied", ledger: "applied" },
   { key: "replied", label: "Replied", ledger: "screening" },
   { key: "interviewing", label: "Interviewing", ledger: "interview" },
@@ -274,7 +275,7 @@ function ListRow({ lead, onClick }) {
           <span className="text-sm font-medium text-fg-primary truncate">{lead.role || "Unknown Role"}</span>
           {lead.company && <span className="text-xs text-fg-muted">@ {lead.company}</span>}
         </div>
-        <p className="text-xs text-fg-muted mt-0.5 truncate">{lead.recipient_name} &mdash; {lead.recipient_email}</p>
+        <p className="text-xs text-fg-muted mt-0.5 truncate">{[lead.recipient_name, lead.recipient_email || (lead.stage === "saved" ? "Saved from Discover" : "")].filter(Boolean).join(" — ")}</p>
       </div>
       <StageBadge stage={lead.stage} />
       <div className="flex items-center gap-1 shrink-0">
@@ -298,11 +299,13 @@ export default function Pipeline() {
   const [syncing, setSyncing] = useState(false);
   const [search, setSearch] = useState("");
 
+  const [urlParams] = useSearchParams();
+  const initialStage = STAGES.some((s) => s.key === urlParams.get("stage")) ? urlParams.get("stage") : "";
   const pipelineFilterDefs = [
     { key: 'stage', type: 'select', label: 'Stage', options: [
       { label: 'All Stages', value: '' },
       ...STAGES.map(s => ({ label: s.label, value: s.key })),
-    ], match: (item, v) => item.stage === v },
+    ], match: (item, v) => item.stage === v, defaultValue: initialStage },
     { key: 'date_range', type: 'dateRange', match: dateRangeMatch('created_at') },
   ];
   const pipelineFilters = useFilters(pipelineFilterDefs);
@@ -424,9 +427,10 @@ export default function Pipeline() {
         </div>
 
         {/* Stats: neutral numbers, the stage dot carries the colour */}
-        <dl className={cardClass("grid grid-cols-5 divide-x divide-border-subtle mb-6", false)}>
+        <dl className={cardClass("grid grid-cols-6 divide-x divide-border-subtle mb-6", false)}>
           {[
             { label: "Total tracked", value: stats.total || 0 },
+            { label: "Saved", value: stats.saved || 0, stage: "saved" },
             { label: "Interviewing", value: stats.interviewing || 0, stage: "interview" },
             { label: "Replied", value: stats.replied || 0, stage: "screening" },
             { label: "Pending", value: stats.applied || 0, stage: "applied" },

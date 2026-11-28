@@ -117,12 +117,16 @@ CREATE TABLE IF NOT EXISTS pipeline_leads (
     outreach_id     INTEGER REFERENCES email_outreach(id),
     application_id  INTEGER REFERENCES applications(id),
     recipient_name  TEXT,
-    recipient_email TEXT NOT NULL,
+    recipient_email TEXT,
     role            TEXT,
     company         TEXT,
     location        TEXT,
-    stage           TEXT DEFAULT 'applied' CHECK(stage IN ('applied', 'replied', 'interviewing', 'offer', 'rejected')),
+    stage           TEXT DEFAULT 'applied' CHECK(stage IN ('saved', 'applied', 'replied', 'interviewing', 'offer', 'rejected')),
     source          TEXT DEFAULT 'email',
+    job_url         TEXT,
+    platform        TEXT,
+    fit             REAL,
+    description     TEXT,
     created_at      TEXT DEFAULT (datetime('now')),
     updated_at      TEXT DEFAULT (datetime('now'))
 );
@@ -382,6 +386,92 @@ def run_migrations(conn):
     conn.execute("CREATE INDEX IF NOT EXISTS idx_posts_source ON posts(source)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_outreach_reply ON email_outreach(reply_detected_at)")
     conn.commit()
+    try:
+        migrate_pipeline_leads(conn)
+    except Exception as e:  # never block opening the DB; old schema keeps working
+        print(f"[db] pipeline_leads migration skipped: {e}")
+
+
+# pipeline_leads as it should look today. Older DBs had stage CHECK without 'saved'
+# and recipient_email NOT NULL, which SQLite can't ALTER — so we rebuild the table.
+_PIPELINE_LEADS_DDL = """CREATE TABLE {name} (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    post_id         INTEGER REFERENCES posts(id) ON DELETE CASCADE,
+    outreach_id     INTEGER REFERENCES email_outreach(id),
+    application_id  INTEGER REFERENCES applications(id),
+    recipient_name  TEXT,
+    recipient_email TEXT,
+    role            TEXT,
+    company         TEXT,
+    location        TEXT,
+    stage           TEXT DEFAULT 'applied' CHECK(stage IN ('saved', 'applied', 'replied', 'interviewing', 'offer', 'rejected')),
+    source          TEXT DEFAULT 'email',
+    job_url         TEXT,
+    platform        TEXT,
+    fit             REAL,
+    description     TEXT,
+    created_at      TEXT DEFAULT (datetime('now')),
+    updated_at      TEXT DEFAULT (datetime('now'))
+)"""
+_PIPELINE_LEADS_COLS = ("id", "post_id", "outreach_id", "application_id", "recipient_name",
+                        "recipient_email", "role", "company", "location", "stage", "source",
+                        "job_url", "platform", "fit", "description", "created_at", "updated_at")
+
+
+def _pipeline_leads_needs_rebuild(conn) -> bool:
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='pipeline_leads'").fetchone()
+    if not row:
+        return False
+    sql = re.sub(r"\s+", " ", row[0])
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(pipeline_leads)")}
+    return ("'saved'" not in sql or "recipient_email TEXT NOT NULL" in sql
+            or not set(_PIPELINE_LEADS_COLS) <= cols)
+
+
+def migrate_pipeline_leads(conn) -> bool:
+    """Idempotently rebuild pipeline_leads to allow stage 'saved', a NULL
+    recipient_email and the job_url/platform/fit/description columns.
+
+    Preserves every row and id (so pipeline_events/notes stay linked). Foreign
+    keys are switched off during the swap so DROP TABLE can't cascade-delete
+    events/notes. Returns True if a rebuild happened.
+    """
+    if not _pipeline_leads_needs_rebuild(conn):
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_pipeline_job_url ON pipeline_leads(job_url)")
+        conn.commit()
+        return False
+    fk_on = conn.execute("PRAGMA foreign_keys").fetchone()[0]
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        old_cols = [r[1] for r in conn.execute("PRAGMA table_info(pipeline_leads)")]
+        common = ", ".join(c for c in _PIPELINE_LEADS_COLS if c in old_cols)
+        conn.execute("BEGIN IMMEDIATE")
+        # Re-check inside the write lock: another connection may have just migrated.
+        if not _pipeline_leads_needs_rebuild(conn):
+            conn.execute("ROLLBACK")
+            return False
+        conn.execute("DROP TABLE IF EXISTS pipeline_leads__new")
+        conn.execute(_PIPELINE_LEADS_DDL.format(name="pipeline_leads__new"))
+        conn.execute(f"INSERT INTO pipeline_leads__new ({common}) SELECT {common} FROM pipeline_leads")
+        n_old = conn.execute("SELECT COUNT(*) FROM pipeline_leads").fetchone()[0]
+        n_new = conn.execute("SELECT COUNT(*) FROM pipeline_leads__new").fetchone()[0]
+        if n_old != n_new:
+            raise RuntimeError(f"pipeline_leads copy mismatch {n_old} != {n_new}")
+        conn.execute("DROP TABLE pipeline_leads")
+        conn.execute("ALTER TABLE pipeline_leads__new RENAME TO pipeline_leads")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_pipeline_stage ON pipeline_leads(stage)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_pipeline_outreach ON pipeline_leads(outreach_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_pipeline_job_url ON pipeline_leads(job_url)")
+        conn.execute("COMMIT")
+        return True
+    except Exception:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    finally:
+        if fk_on:
+            conn.execute("PRAGMA foreign_keys = ON")
 
 
 def init_db(db_path: str | Path | None = None) -> sqlite3.Connection:

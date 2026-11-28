@@ -85,6 +85,7 @@ export const api = {
 
   // Manual apply/skip
   // Save a job to the tracker (lands in Pipeline). Reuses the extension endpoint.
+  saveToPipeline: (job) => request('/pipeline/save-job', { method: 'POST', body: JSON.stringify({ title: job.title || '', company: job.company || '', url: job.url, location: job.location || '', platform: job.provider || job.platform || '', description: job.description || null, fit: job.fit ?? null }) }),
   saveJob: (job) => request('/extension/save-job', { method: 'POST', body: JSON.stringify({ url: job.url, title: job.title || '', company: job.company || '', location: job.location || '', status: 'pending' }) }),
   markApplied: (data) => request('/apply', { method: 'POST', body: JSON.stringify(data) }),
   markSkipped: (data) => request('/skip', { method: 'POST', body: JSON.stringify(data) }),
