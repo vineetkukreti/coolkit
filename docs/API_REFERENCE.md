@@ -3295,6 +3295,31 @@ In prod mode, any non-`/api` GET/HEAD that would 404, and whose last path segmen
 
 ---
 
+## Social Studio
+
+Instagram drafts from the user's own projects, GitHub repos and notes. **Approval-gated:** nothing is published unless the user calls `approve` (publish now) or `schedule`. Editing an approved/scheduled post resets it to `draft`. Publishing uses the official Instagram Graph API (`graph.facebook.com/v21.0`).
+
+| Method | Path | Body / query | Notes |
+|---|---|---|---|
+| GET | `/api/social/posts` | `?status=draft\|approved\|scheduled\|published\|failed\|rejected` | List posts (newest first) |
+| GET | `/api/social/posts/{id}` | | One post |
+| POST | `/api/social/generate` | `{source_type: project\|study\|github\|manual, kind: image\|carousel\|reel, text?, source_ref?}` | Creates a **draft** and renders media |
+| PUT | `/api/social/posts/{id}` | `{caption?, hashtags?, slides?}` | Re-renders when slides change; clears approval |
+| POST | `/api/social/posts/{id}/approve` | | User action: publish now (background) |
+| POST | `/api/social/posts/{id}/schedule` | `{scheduled_at: ISO8601}` | User action: publish at time (UTC if naive) |
+| POST | `/api/social/posts/{id}/reject` | | |
+| DELETE | `/api/social/posts/{id}` | | Deletes row + media |
+| GET | `/api/social/posts/{id}/media/{name}` | | Authenticated preview |
+| GET | `/api/social/public/{token}/{name}` | | **Unauthenticated**, token-scoped; serves media only while the post is approved/scheduled |
+| GET/PUT | `/api/social/settings` | `{ig_user_id, ig_token, public_media_base_url, github_username, auto_draft_enabled, auto_draft_per_week, auto_draft_kind}` | Token is encrypted and only returned masked |
+| POST | `/api/social/test-connection` | | `GET /{ig_user_id}?fields=username` |
+| GET | `/api/social/sources` | | Project + GitHub topics with `covered` flags |
+
+```bash
+curl -X POST localhost:8000/api/social/generate -H "Authorization: Bearer $T" -H 'Content-Type: application/json' \
+  -d '{"source_type":"study","kind":"carousel","text":"Today I learned QLoRA"}'
+```
+
 ## See Also
 
 - [Architecture](ARCHITECTURE.md) -- System design, threading, component interactions

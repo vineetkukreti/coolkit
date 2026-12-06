@@ -145,7 +145,9 @@ import db as _db
 from auth import decode_token
 
 # Paths under /api that do NOT require authentication.
-_AUTH_EXEMPT_PREFIXES = ("/api/auth/", "/api/health")
+# /api/social/public/ serves media for approved/scheduled posts by an unguessable
+# per-post token (Instagram must download it without our auth).
+_AUTH_EXEMPT_PREFIXES = ("/api/auth/", "/api/health", "/api/social/public/")
 
 
 @app.middleware("http")
@@ -275,6 +277,7 @@ from routes.resume_tailor import router as resume_tailor_router
 from routes.market import router as market_router
 from routes.agents import router as agents_router
 from routes.me import router as me_router
+from routes.social import router as social_router
 
 app.include_router(auth_router)
 app.include_router(jobs_router)
@@ -296,6 +299,7 @@ app.include_router(resume_tailor_router)
 app.include_router(market_router)
 app.include_router(agents_router)
 app.include_router(me_router)
+app.include_router(social_router)
 
 # ───────────────────────────────────────────────
 # Auto-start IMAP reply polling on startup
@@ -317,6 +321,13 @@ def _start_imap_polling():
 def _start_autopilot_scheduler():
     """Daily autopilot for the owner account (no-op unless enabled in its settings)."""
     from services.autopilot import start_scheduler
+    start_scheduler()
+
+
+@app.on_event("startup")
+def _start_social_scheduler():
+    """Publishes user-scheduled Social Studio posts and writes auto-drafts (never auto-publishes)."""
+    from services.social_studio import start_scheduler
     start_scheduler()
 
 

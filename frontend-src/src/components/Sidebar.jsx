@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   House, Compass, Kanban, Wand2, Send, Zap, Inbox, FileText, Sparkles, BarChart3, Search,
-  LogOut, Settings as SettingsIcon, Bot, Sun, Moon, Monitor, ChevronsUpDown, Check,
+  LogOut, Settings as SettingsIcon, Bot, Sun, Moon, Monitor, ChevronsUpDown, Check, Images,
 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { useTheme } from '../lib/theme'
@@ -37,6 +37,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/ai-tools', icon: Sparkles, label: 'Copilot' },
       { to: '/insights', icon: BarChart3, label: 'Insights', also: ['/market', '/skills'] },
+      { to: '/social', icon: Images, label: 'Social Studio' },
     ],
   },
 ]

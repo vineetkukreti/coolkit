@@ -295,6 +295,34 @@ CREATE TABLE IF NOT EXISTS linkedin_snapshots (
     updated_at      TEXT DEFAULT (datetime('now'))
 );
 
+-- Social Studio: drafted Instagram posts (per-user DB). Nothing is published
+-- unless a user action moved the row to approved/scheduled.
+CREATE TABLE IF NOT EXISTS social_posts (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    platform        TEXT NOT NULL DEFAULT 'instagram',
+    kind            TEXT NOT NULL DEFAULT 'image',      -- image | carousel | reel
+    source_type     TEXT NOT NULL DEFAULT 'manual',     -- project | study | github | manual
+    source_ref      TEXT,
+    topic           TEXT,
+    source_text     TEXT,                               -- facts the draft may use (grounding)
+    caption         TEXT,
+    hashtags        TEXT,                               -- JSON list
+    slides          TEXT,                               -- JSON list of slide texts
+    media_paths     TEXT,                               -- JSON list of file names
+    media_token     TEXT,                               -- unguessable token for public media URLs
+    status          TEXT NOT NULL DEFAULT 'draft',      -- draft|approved|scheduled|published|failed|rejected
+    scheduled_at    TEXT,
+    approved_at     TEXT,
+    published_at    TEXT,
+    ig_media_id     TEXT,
+    permalink       TEXT,
+    error           TEXT,
+    created_at      TEXT DEFAULT (datetime('now')),
+    updated_at      TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_social_posts_status ON social_posts(status, scheduled_at);
+CREATE INDEX IF NOT EXISTS idx_social_posts_token ON social_posts(media_token);
+
 CREATE INDEX IF NOT EXISTS idx_skill_mentions_skill ON skill_mentions(skill_name);
 CREATE INDEX IF NOT EXISTS idx_skill_mentions_job ON skill_mentions(job_id);
 CREATE INDEX IF NOT EXISTS idx_skill_mentions_category ON skill_mentions(category);

@@ -352,4 +352,27 @@ export const api = {
 
   // Funnel Analytics
   getPipelineFunnel: () => request('/pipeline/funnel'),
+
+  // Social Studio (Instagram drafts; publishing only via approve/schedule)
+  getSocialPosts: (status = '') => request(`/social/posts${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  getSocialPost: (id) => request(`/social/posts/${id}`),
+  generateSocialPost: (data) => request('/social/generate', { method: 'POST', body: JSON.stringify(data) }),
+  editSocialPost: (id, data) => request(`/social/posts/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  approveSocialPost: (id) => request(`/social/posts/${id}/approve`, { method: 'POST' }),
+  scheduleSocialPost: (id, scheduledAt) => request(`/social/posts/${id}/schedule`, { method: 'POST', body: JSON.stringify({ scheduled_at: scheduledAt }) }),
+  rejectSocialPost: (id) => request(`/social/posts/${id}/reject`, { method: 'POST' }),
+  deleteSocialPost: (id) => request(`/social/posts/${id}`, { method: 'DELETE' }),
+  getSocialSettings: () => request('/social/settings'),
+  saveSocialSettings: (data) => request('/social/settings', { method: 'PUT', body: JSON.stringify(data) }),
+  testSocialConnection: () => request('/social/test-connection', { method: 'POST' }),
+  getSocialSources: () => request('/social/sources'),
+  /** Authenticated media preview as an object URL (caller revokes it). */
+  socialMediaUrl: async (id, name) => {
+    const token = tokenStore.get()
+    const res = await fetch(`${BASE}/social/posts/${id}/media/${encodeURIComponent(name)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) throw new Error('Could not load media')
+    return URL.createObjectURL(await res.blob())
+  },
 }

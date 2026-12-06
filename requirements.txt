@@ -19,3 +19,4 @@ PyJWT
 bcrypt
 pytest
 cryptography
+Pillow

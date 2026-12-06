@@ -23,6 +23,7 @@ import ResumeBuilder from './pages/ResumeBuilder'
 import ResumeTailor from './pages/ResumeTailor'
 import MarketIntel from './pages/MarketIntel'
 import AgentHub from './pages/AgentHub'
+import SocialStudio from './pages/SocialStudio'
 import SettingsPage from './pages/Settings'
 import Logs from './pages/Logs'
 import JobInbox from './pages/JobInbox'
@@ -142,6 +143,7 @@ function AppShell() {
             <Route path="/resume-tailor" element={<ResumeTailor />} />
             <Route path="/market" element={<MarketIntel />} />
             <Route path="/agents" element={<AgentHub />} />
+            <Route path="/social" element={<SocialStudio />} />
             <Route path="/skills" element={<Navigate to="/market?tab=all" replace />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/logs" element={<Logs />} />
