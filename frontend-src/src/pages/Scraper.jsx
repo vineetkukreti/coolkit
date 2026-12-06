@@ -190,7 +190,7 @@ export default function Scraper() {
         const init = {}
         for (const grp of (data.groups || [])) {
           for (const src of grp.sources) {
-            init[src.key] = src.key === 'linkedin'  // Only linkedin on by default
+            init[src.key] = src.key === 'linkedin' || src.key === 'naukri'  // LinkedIn + Naukri on by default (run in parallel)
           }
         }
         setSources(prev => ({ ...init, ...prev }))
@@ -579,6 +579,27 @@ export default function Scraper() {
                   >
                     {Object.values(sources).filter(Boolean).length > Object.keys(sources).length / 2 ? 'Deselect All' : 'Select All'}
                   </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 mb-3">
+                  <span className="text-fg-muted text-[11px]">Quick pick:</span>
+                  {[
+                    { label: 'LinkedIn + Naukri', keys: ['linkedin', 'naukri'] },
+                    { label: 'LinkedIn only', keys: ['linkedin'] },
+                    { label: 'Naukri only', keys: ['naukri'] },
+                  ].map(p => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => setSources(prev => {
+                        const next = {}
+                        Object.keys(prev).forEach(k => { next[k] = p.keys.includes(k) })
+                        return next
+                      })}
+                      className="px-2.5 py-1 rounded-md border border-border text-xs text-fg hover:border-accent hover:text-accent transition-colors"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {sourceGroups ? sourceGroups.map(({ key: groupKey, label: groupLabel, icon, sources: groupSources }) => (

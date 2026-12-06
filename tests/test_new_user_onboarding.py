@@ -107,8 +107,9 @@ def test_guest_auto_apply_never_gets_shared_page(client, owner_and_guest, monkey
     RealEngine = aa.AutoApplyEngine
 
     class FakeEngine:
-        def __init__(self, conn, page=None):
+        def __init__(self, conn, page=None, may_use_browser=None):
             seen["page"] = page
+            seen["may_use_browser"] = may_use_browser
 
         def run(self, n):
             seen["ran"] = True
@@ -123,6 +124,7 @@ def test_guest_auto_apply_never_gets_shared_page(client, owner_and_guest, monkey
             break
         time.sleep(0.02)
     assert seen.get("ran") and seen["page"] is None
+    assert seen["may_use_browser"] is False  # guest can never pick up the page mid-run
     aa.auto_apply_state["running"] = False
     # Defence in depth: the Easy Apply path itself refuses a non-owner.
     eng = RealEngine.__new__(RealEngine)

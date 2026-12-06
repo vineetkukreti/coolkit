@@ -3,6 +3,7 @@ import { Cpu, Sparkles } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useToast } from '../Toast'
 import { Card, SectionHeader, SecretField, StatusPill, TextField } from './ui'
+import AIEngineCard from './AIEngineCard'
 
 const DEFAULT_NVIDIA_MODEL = 'minimaxai/minimax-m3.1-flash'
 
@@ -56,8 +57,9 @@ export default function AIModelsSection({ nvidia, gemini, onSecretChanged }) {
 
   return (
     <>
-      <SectionHeader title="AI models" description="Keys for the AI that scores jobs and drafts emails. A local model is used first when available; these are the cloud fallbacks." />
+      <SectionHeader title="AI models" description="Pick who does the AI work. API keys below are only used when the engine is set to AI APIs." />
       <div className="space-y-6">
+        <AIEngineCard />
         <Card title="NVIDIA NIM" icon={Cpu} badge={<StatusPill ok={nv.set} />}>
           <div className="space-y-5">
             <SecretField

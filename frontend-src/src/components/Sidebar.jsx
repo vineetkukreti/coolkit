@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
-  House, Compass, Kanban, Users, CalendarClock, Send, Zap, Inbox, FileText, Sparkles, BarChart3, Search,
+  House, Compass, Kanban, Wand2, Send, Zap, Inbox, FileText, Sparkles, BarChart3, Search,
   LogOut, Settings as SettingsIcon, Bot, Sun, Moon, Monitor, ChevronsUpDown, Check,
 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
@@ -19,8 +19,6 @@ const NAV_GROUPS = [
       { to: '/', icon: House, label: 'Today' },
       { to: '/find', icon: Compass, label: 'Discover' },
       { to: '/pipeline', icon: Kanban, label: 'Pipeline' },
-      { icon: Users, label: 'Contacts', soon: true },
-      { icon: CalendarClock, label: 'Interviews', soon: true },
     ],
   },
   {
@@ -31,6 +29,7 @@ const NAV_GROUPS = [
       { to: '/inbox', icon: Inbox, label: 'Inbox' },
       // Documents hub is not built yet; the resume builder is its first document tool.
       { to: '/resume-builder', icon: FileText, label: 'Documents' },
+      { to: '/resume-tailor', icon: Wand2, label: 'Tailor resume' },
     ],
   },
   {

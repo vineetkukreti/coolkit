@@ -80,6 +80,45 @@ CATALOG = {
         "fields": [{"key": "company", "label": "Company", **_TEXT, "required": True},
                    {"key": "role", "label": "Role", **_TEXT, "required": True}],
     },
+    "market_pulse": {
+        "name": "Job market pulse", "output": "report", "outbound": False, "uses_browser": True, "web": True,
+        "description": "Live research: how much hiring there is for your roles right now, who is hiring, "
+                       "which skills postings ask for and how that is changing. Cites sources.",
+        "fields": [{"key": "role", "label": "Role (blank = your target roles)", **_TEXT},
+                   {"key": "location", "label": "Location (blank = your locations)", **_TEXT}],
+    },
+    "salary_benchmark": {
+        "name": "Salary benchmark", "output": "report", "outbound": False, "uses_browser": True, "web": True,
+        "description": "Current pay bands for a role, location and experience level from public salary "
+                       "data and postings, with sources and what pushes you to the top of the band.",
+        "fields": [{"key": "role", "label": "Role (blank = your main role)", **_TEXT},
+                   {"key": "location", "label": "Location (blank = your locations)", **_TEXT}],
+    },
+    "skill_gap_coach": {
+        "name": "Skill gap coach", "output": "report", "outbound": False, "uses_browser": True, "web": True,
+        "description": "Compares your profile with what current postings demand and writes a ranked "
+                       "30/60/90-day plan: what to learn, what to build, how to show it.",
+        "fields": [{"key": "role", "label": "Role (blank = your target roles)", **_TEXT}],
+    },
+    "company_finder": {
+        "name": "Company finder", "output": "report", "outbound": False, "uses_browser": True, "web": True,
+        "description": "Finds companies likely hiring for your roles (recent funding, open roles, your domain) "
+                       "with careers-page links and why each fits you.",
+        "fields": [{"key": "role", "label": "Role (blank = your target roles)", **_TEXT},
+                   {"key": "focus", "label": "Focus (e.g. healthcare AI startups in India)", **_TEXT}],
+    },
+    "pipeline_strategist": {
+        "name": "Pipeline strategist", "output": "report", "outbound": False,
+        "description": "Reads your own application and outreach numbers and tells you what is working, "
+                       "what is wasting time and what to change this week.",
+        "fields": [],
+    },
+    "outreach_batch": {
+        "name": "Batch outreach", "output": "emails", "outbound": True,
+        "description": "Writes cold emails for your best not-yet-contacted leads in ONE AI call. "
+                       "Ends in review — approving saves drafts, nothing is sent.",
+        "fields": [{"key": "count", "label": "How many emails (1-15)", **_TEXT}],
+    },
     "company_deep_dive": {
         "name": "Company deep-dive", "output": "report", "outbound": False, "uses_browser": True,
         "description": "Reads public web pages about a company and writes a briefing with sources.",
@@ -170,6 +209,11 @@ def validate_inputs(agent: str, inputs: dict) -> tuple[dict, str]:
         clean[f["key"]] = v
     if agent == "followup_writer" and clean.get("outreach_id") and not clean["outreach_id"].isdigit():
         return {}, "Outreach ID must be a number"
+    if agent == "outreach_batch":
+        c = clean.get("count") or "8"
+        if not c.isdigit() or not 1 <= int(c) <= 15:
+            return {}, "How many emails must be a number from 1 to 15"
+        clean["count"] = c
     return clean, ""
 
 
@@ -178,7 +222,9 @@ def create_run(agent: str, inputs: dict, runner: str | None = None, start: bool 
     clean, err = validate_inputs(agent, inputs)
     if err:
         return {"status": "error", "message": err}
-    runner = runner or get_connectors()["default_runner"]
+    if not runner:
+        from services.agent_connectors import active_ai_engine
+        runner = active_ai_engine() or get_connectors()["default_runner"]
     if runner not in RUNNERS:
         return {"status": "error", "message": f"Unknown runner {runner!r}"}
     conn = _conn()
@@ -192,6 +238,41 @@ def create_run(agent: str, inputs: dict, runner: str | None = None, start: bool 
     if start:
         threading.Thread(target=run_with_user(current_uid(), execute_run, run_id), daemon=True).start()
     return {"status": "ok", "message": f"{CATALOG[agent]['name']} queued", "run": get_run(run_id)}
+
+
+# ─── Squads: several agents spawned at once, running in parallel ────────────
+
+SQUADS = {
+    "market_research": {
+        "name": "Market research squad",
+        "description": "Market pulse, salary benchmark, skill-gap plan and company list — all at once.",
+        "agents": ["market_pulse", "salary_benchmark", "skill_gap_coach", "company_finder"],
+    },
+    "weekly_review": {
+        "name": "Weekly review",
+        "description": "Pipeline strategist on your numbers plus a fresh market pulse.",
+        "agents": ["pipeline_strategist", "market_pulse"],
+    },
+}
+
+
+def public_squads() -> list[dict]:
+    return [{"id": k, **v, "agent_names": [CATALOG[a]["name"] for a in v["agents"]]} for k, v in SQUADS.items()]
+
+
+def spawn_squad(squad: str, inputs: dict | None = None, runner: str | None = None) -> dict:
+    spec = SQUADS.get(squad)
+    if not spec:
+        return {"status": "error", "message": f"Unknown squad {squad!r}"}
+    inputs = inputs if isinstance(inputs, dict) else {}
+    runs = []
+    for agent in spec["agents"]:
+        fields = {f["key"] for f in CATALOG[agent]["fields"]}
+        res = create_run(agent, {k: v for k, v in inputs.items() if k in fields}, runner=runner)
+        if res["status"] != "ok":
+            return res
+        runs.append(res["run"])
+    return {"status": "ok", "message": f"{spec['name']}: {len(runs)} agents started", "runs": runs}
 
 
 # ─── Execution ──────────────────────────────────────────────────────────────
@@ -217,10 +298,138 @@ def _report(runner: str, prompt: str, llm=None) -> tuple[dict, dict]:
     return res, {"text": res.get("output", "")}
 
 
+_WEB_TASKS = {
+    "market_pulse": ("Research the CURRENT job market (last 3 months) for {role} in {location}. Cover: demand "
+                     "and trend, types of companies hiring (name real examples with links to live postings or "
+                     "careers pages), the skills and tools postings ask for most, seniority mix, and what is "
+                     "changing. End with 5 concrete moves for this candidate.",
+                     "{role} jobs {location} hiring demand skills 2026"),
+    "salary_benchmark": ("Benchmark current pay for {role} in {location} for this candidate's experience. Give "
+                         "bands (low / typical / top) from at least 3 public sources (salary sites, postings "
+                         "with pay), note disagreements between sources, and list what moves someone to the "
+                         "top of the band. Use the local currency.",
+                         "{role} salary {location} 2026"),
+    "skill_gap_coach": ("Compare this candidate with what current {role} postings and top practitioners show. "
+                        "List gaps ranked by how often employers ask for them, then a 30/60/90-day plan: what "
+                        "to learn, one portfolio project that proves it, and how to show it on the resume. Do "
+                        "not list skills the candidate already has as gaps.",
+                        "{role} job requirements skills 2026"),
+    "company_finder": ("Find 15 companies likely hiring for {role}{focus}. Prefer recently funded companies and "
+                       "ones with open roles now. For each: name, one line on why it fits THIS candidate, "
+                       "careers or posting URL, and location / remote policy. Do not invent URLs.",
+                       "{role} hiring companies {focus} careers"),
+}
+
+
+def _profile_defaults(inputs: dict) -> dict:
+    from user_settings import get_career_profile
+    cp = get_career_profile()
+    roles = [r for r in (cp.get("target_roles") or []) if r]
+    locs = [l for l in (cp.get("locations") or []) if l]
+    out = dict(inputs)
+    out["role"] = inputs.get("role") or (", ".join(roles[:4]) or "AI/ML Engineer")
+    out["location"] = inputs.get("location") or (", ".join(locs[:3]) + (" or remote" if locs else "remote"))
+    out["focus"] = f" — {inputs['focus']}" if inputs.get("focus") else ""
+    return out
+
+
+def _web_agent(agent: str, inputs: dict, runner: str, llm=None) -> tuple[dict, dict]:
+    """CLI runners research the web themselves; the built-in runner gets pages
+    fetched by the browser provider instead."""
+    from services.agent_connectors import CLI_RUNNERS, run_prompt
+    from user_settings import get_career_prompt_context
+    task_t, query_t = _WEB_TASKS[agent]
+    v = _profile_defaults(inputs)
+    task = task_t.format(**v)
+    cand = get_career_prompt_context()
+    if runner in CLI_RUNNERS:
+        prompt = (f"{task}\n\nUse web search and read the pages you cite. Today is "
+                  f"{datetime.now(timezone.utc).date()}. Cite every factual claim with its URL. If you could "
+                  f"not verify something, say so.\n\nCANDIDATE:\n{cand}")
+        res = run_prompt(runner, prompt, _REPORT_SYSTEM, llm=llm, web=True)
+        return res, {"text": res.get("output", ""), "web_sourced": res.get("runner") in CLI_RUNNERS,
+                     "research": "agent web search"}
+    web, sources = _web_context(query_t.format(**v).strip())
+    prompt = f"{task}\n\nCANDIDATE:\n{cand}\n\nWEB PAGES:\n{web or '(web research unavailable - say so and keep claims general)'}"
+    res, out = _report(runner, prompt, llm)
+    out["sources"] = sources
+    out["web_sourced"] = bool(sources)
+    return res, out
+
+
+def _pipeline_stats() -> dict:
+    conn = init_db()
+    q = lambda sql: [dict(r) for r in conn.execute(sql).fetchall()]
+    try:
+        return {
+            "applications_by_method_status": q("SELECT apply_method, status, COUNT(*) n FROM applications GROUP BY 1, 2"),
+            "applications_last_14_days": q("SELECT date(created_at) d, COUNT(*) n FROM applications "
+                                           "WHERE created_at >= datetime('now','-14 days') GROUP BY 1"),
+            "outreach_by_status": q("SELECT status, COUNT(*) n FROM email_outreach GROUP BY 1"),
+            "reply_types": q("SELECT reply_type, COUNT(*) n FROM email_outreach WHERE reply_detected_at IS NOT NULL GROUP BY 1"),
+            "replies_by_variant": q("SELECT variant_strategy, COUNT(*) sent, SUM(reply_detected_at IS NOT NULL) replies "
+                                    "FROM email_outreach WHERE status IN ('sent','replied') GROUP BY 1"),
+            "queued_jobs_by_relevance": q("SELECT domain_relevance, COUNT(*) n FROM posts GROUP BY 1"),
+        }
+    except Exception as e:  # tables differ across older DBs
+        return {"error": str(e)[:200]}
+    finally:
+        conn.close()
+
+
+def _uncontacted_leads(n: int) -> list[dict]:
+    conn = init_db()
+    try:
+        rows = conn.execute(
+            "SELECT p.id, p.email, p.author_name, p.author_headline, p.content, p.domain_relevance, p.post_url "
+            "FROM posts p WHERE COALESCE(p.email,'') <> '' AND p.is_hiring = 1 AND NOT EXISTS ("
+            " SELECT 1 FROM email_outreach o WHERE lower(o.recipient_email) = lower(p.email)) "
+            "ORDER BY CASE p.domain_relevance WHEN 'High' THEN 0 WHEN 'Medium' THEN 1 ELSE 2 END, p.id DESC "
+            "LIMIT ?", (n * 3,)).fetchall()
+    finally:
+        conn.close()
+    from services.email_service import is_email_blocked
+    out, seen = [], set()
+    for r in rows:
+        d = dict(r)
+        e = (d.get("email") or "").lower()
+        if e in seen or is_email_blocked(e):
+            continue
+        seen.add(e)
+        out.append(d)
+        if len(out) >= n:
+            break
+    return out
+
+
 def _execute_agent(agent: str, inputs: dict, runner: str, llm=None) -> dict:
     """Returns {status: ok|error, output, runner, cost_usd, message}."""
     from user_settings import get_career_prompt_context
-    if agent in ("market_scout", "company_deep_dive"):
+    if agent in _WEB_TASKS:
+        res, out = _web_agent(agent, inputs, runner, llm)
+    elif agent == "pipeline_strategist":
+        stats = _pipeline_stats()
+        prompt = ("Here are this job seeker's own numbers. Say what is working, what is wasting effort and the "
+                  "5 most valuable changes for this week, each tied to a number below. Be blunt and specific.\n\n"
+                  f"CANDIDATE:\n{get_career_prompt_context()}\n\nNUMBERS (JSON):\n{json.dumps(stats, default=str)[:12000]}")
+        res, out = _report(runner, prompt, llm)
+        out["data_used"] = list(stats)
+    elif agent == "outreach_batch":
+        leads = _uncontacted_leads(int(inputs.get("count") or 8))
+        if not leads:
+            return {"status": "error", "message": "No uncontacted hiring leads with an email address."}
+        from services.email_service import generate_emails_batch
+        posts = [{"content": l.get("content") or "", "author_name": l.get("author_name") or "",
+                  "author_headline": l.get("author_headline") or "", "is_hiring": True,
+                  "domain_relevance": l.get("domain_relevance") or "", "post_url": l.get("post_url") or ""}
+                 for l in leads]
+        drafts = generate_emails_batch(posts, llm=llm)
+        emails = [{"to": l["email"], "subject": d["subject"], "body": d["body"], "post_id": l["id"]}
+                  for l, d in zip(leads, drafts) if d.get("body")]
+        if not emails:
+            return {"status": "error", "message": (drafts[0].get("error") if drafts else "") or "No emails written"}
+        return {"status": "ok", "runner": runner, "output": {"emails": emails, "skipped": len(leads) - len(emails)}}
+    elif agent in ("market_scout", "company_deep_dive"):
         subject = inputs.get("company") or inputs.get("role")
         query = (f"{inputs['role']} job requirements skills {inputs.get('company', '')}"
                  if agent == "market_scout" else f"{inputs['company']} company news products culture")
@@ -330,6 +539,16 @@ def review_run(run_id: int, decision: str, edited_output: dict | None = None) ->
     if run["status"] != "needs_review":
         return {"status": "error", "message": f"Run is {run['status']}, not awaiting review", "code": 409}
     output = run["output"] or {}
+    if decision == "approved" and isinstance(output.get("emails"), list):
+        keep = None
+        if isinstance(edited_output, dict) and isinstance(edited_output.get("emails"), list):
+            keep = edited_output["emails"]
+        emails = keep if keep is not None else output["emails"]
+        ids = [i for i in (_save_email_draft(e) for e in emails if isinstance(e, dict)) if i]
+        output = {**output, "emails": emails, "draft_outreach_ids": ids}
+        _update(run_id, status="done", review_decision=decision, reviewed_at=_now(), output=output)
+        return {"status": "ok", "message": f"Approved — {len(ids)} drafts saved in Outreach. Nothing was sent.",
+                "run": get_run(run_id)}
     if decision == "approved" and edited_output is not None:
         if not isinstance(edited_output, dict) or not isinstance(edited_output.get("email"), dict):
             return {"status": "error", "message": "edited output must contain an email object", "code": 400}

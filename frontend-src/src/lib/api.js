@@ -233,6 +233,9 @@ export const api = {
 
   // Auto-Apply
   startAutoApply: (data) => request('/auto-apply/start', { method: 'POST', body: JSON.stringify(data) }),
+  getAutopilot: () => request('/autopilot'),
+  saveAutopilot: (data) => request('/autopilot', { method: 'PUT', body: JSON.stringify(data) }),
+  runAutopilotNow: () => request('/autopilot/run-now', { method: 'POST' }),
   stopAutoApply: () => request('/auto-apply/stop', { method: 'POST' }),
   reviewAutoApply: (decision) => request('/auto-apply/review', { method: 'POST', body: JSON.stringify({ decision }) }),
   getAutoApplyStatus: () => request('/auto-apply/status'),
@@ -313,11 +316,28 @@ export const api = {
   marketLearningPlan: (data) => request('/market/learning-plan', { method: 'POST', body: JSON.stringify(data) }),
   marketWebTrends: (role) => request('/market/web-trends', { method: 'POST', body: JSON.stringify({ role }) }),
 
+  // Resume Tailor
+  tailorResume: (data) => request('/resume-tailor/generate', { method: 'POST', body: JSON.stringify(data) }),
+  getResumeBank: () => request('/resume-tailor/bank'),
+  saveResumeBank: (bank) => request('/resume-tailor/bank', { method: 'PUT', body: JSON.stringify({ bank }) }),
+  saveTailorSettings: (data) => request('/resume-tailor/settings', { method: 'PUT', body: JSON.stringify(data) }),
+  // Authenticated file fetch → object URL (iframes/links can't send the bearer token).
+  tailoredFileUrl: async (file) => {
+    const token = tokenStore.get()
+    const res = await fetch(`${BASE}/resume-tailor/file/${file.split('/').map(encodeURIComponent).join('/')}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) throw new Error('Could not load the resume file')
+    return URL.createObjectURL(await res.blob())
+  },
+
   // Agent Hub
   getAgentConnectors: () => request('/agents/connectors'),
   saveAgentConnectors: (data) => request('/agents/connectors', { method: 'PUT', body: JSON.stringify(data) }),
   testAgentBrowser: (data = {}) => request('/agents/connectors/test-browser', { method: 'POST', body: JSON.stringify(data) }),
   getAgentCatalog: () => request('/agents/catalog'),
+  getAgentSquads: () => request('/agents/squads'),
+  spawnAgentSquad: (squad, data = {}) => request(`/agents/squads/${squad}`, { method: 'POST', body: JSON.stringify(data) }),
   createAgentRun: (data) => request('/agents/runs', { method: 'POST', body: JSON.stringify(data) }),
   getAgentRuns: (status = '') => request(`/agents/runs${status ? `?status=${encodeURIComponent(status)}` : ''}`),
   getAgentRun: (id) => request(`/agents/runs/${id}`),

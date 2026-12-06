@@ -11,8 +11,8 @@
 DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$DIR"
 
-BACKEND_PORT=8000
-FRONTEND_PORT=5173
+export BACKEND_PORT=${BACKEND_PORT:-8000}   # override: BACKEND_PORT=8100 ./run.sh --prod
+FRONTEND_PORT=${FRONTEND_PORT:-5173}
 VENV="$DIR/venv"
 LOG_DIR="$DIR/data/logs"
 MODE="${1:-dev}"

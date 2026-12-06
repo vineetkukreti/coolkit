@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { Play, Square, Zap, Target, CheckCircle, XCircle, Clock, TrendingUp, Eye, Send, SkipForward, ExternalLink } from 'lucide-react'
 import { api } from '../lib/api'
+import { useToast } from '../components/Toast'
+import AutopilotCard from '../components/AutopilotCard'
 
 const SOURCE_STYLE = {
   bank: ['Your answer', 'text-success'],
@@ -58,6 +60,7 @@ function ReviewCard({ review, onDecide, busy }) {
 
 export default function AutoApply() {
   const [status, setStatus] = useState(null)
+  const { toast } = useToast()
   const [quota, setQuota] = useState(null)
   const [maxApps, setMaxApps] = useState(30)
   const [deciding, setDeciding] = useState(false)
@@ -73,7 +76,7 @@ export default function AutoApply() {
       setStatus(statusRes)
       setQuota(quotaRes)
     } catch (e) {
-      /* silent */
+      toast({ type: 'error', title: 'Request failed', description: e.message })
     }
   }
 
@@ -92,10 +95,15 @@ export default function AutoApply() {
   const handleStart = async () => {
     setLoading(true)
     try {
-      await api.startAutoApply({ max_applications: maxApps })
+      const res = await api.startAutoApply({ max_applications: maxApps })
+      if (res?.status === 'error') {
+        toast({ type: 'error', title: "Couldn't start auto-apply", description: res.message })
+      } else if (res?.warning) {
+        toast({ type: 'info', title: 'Heads up', description: res.warning })
+      }
       setTimeout(fetchStatus, 1000)
     } catch (e) {
-      /* silent */
+      toast({ type: 'error', title: 'Request failed', description: e.message })
     }
     setLoading(false)
   }
@@ -103,10 +111,13 @@ export default function AutoApply() {
   const handleDecision = async (decision) => {
     setDeciding(true)
     try {
-      await api.reviewAutoApply(decision)
+      const res = await api.reviewAutoApply(decision)
+      if (res?.status === 'error') {
+        toast({ type: 'error', title: "Couldn't send your decision", description: res.message })
+      }
       setTimeout(fetchStatus, 1000)
     } catch (e) {
-      /* silent */
+      toast({ type: 'error', title: 'Request failed', description: e.message })
     }
     setDeciding(false)
   }
@@ -114,10 +125,13 @@ export default function AutoApply() {
   const handleStop = async () => {
     setLoading(true)
     try {
-      await api.stopAutoApply()
+      const res = await api.stopAutoApply()
+      if (res?.status === 'error') {
+        toast({ type: 'error', title: "Couldn't stop auto-apply", description: res.message })
+      }
       setTimeout(fetchStatus, 1000)
     } catch (e) {
-      /* silent */
+      toast({ type: 'error', title: 'Request failed', description: e.message })
     }
     setLoading(false)
   }
@@ -135,6 +149,7 @@ export default function AutoApply() {
 
   return (
     <div className="p-6 md:p-8 space-y-5">
+      <AutopilotCard />
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -269,6 +284,7 @@ export default function AutoApply() {
             const color = entry.type === 'applied' ? 'text-success'
               : entry.type === 'failed' ? 'text-danger'
               : entry.type === 'error' ? 'text-danger'
+              : entry.type === 'needs_attention' ? 'text-warning'
               : entry.type === 'info' ? 'text-accent'
               : entry.type === 'done' ? 'text-success'
               : 'text-fg-muted'
@@ -283,7 +299,10 @@ export default function AutoApply() {
                 {entry.type === 'info' && entry.message}
                 {entry.type === 'done' && entry.message}
                 {entry.type === 'error' && entry.message}
-                {entry.type === 'skip' && `Skipped: ${entry.reason}`}
+                {entry.type === 'skip' && `Skipped: ${entry.job || ''}${entry.company ? ` at ${entry.company}` : ''} (${entry.reason})`}
+                {entry.type === 'needs_attention' && `Needs you: ${entry.job} at ${entry.company}: ${entry.error} (kept in queue)`}
+                {entry.type === 'pending' && `Opened: ${entry.job} at ${entry.company} (${entry.method}, finish on the site)`}
+                {entry.type === 'skipped' && `Already handled: ${entry.job} at ${entry.company}`}
               </div>
             )
           })) : (

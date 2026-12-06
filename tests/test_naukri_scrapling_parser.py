@@ -94,5 +94,26 @@ class NaukriScraplingParserTests(unittest.TestCase):
         self.assertEqual(_extract_naukri_jobs_from_scrapling(page), [])
 
 
+
+
+
+class NaukriSearchUrlTests(unittest.TestCase):
+    def test_first_page_and_pagination_and_experience(self):
+        from scrapers.web_scrapers import naukri_search_url
+        self.assertEqual(naukri_search_url("AI engineer"), "https://www.naukri.com/ai-engineer-jobs?jobAge=7")
+        self.assertEqual(naukri_search_url("AI engineer", 3, 2),
+                         "https://www.naukri.com/ai-engineer-jobs-3?experience=2&jobAge=7")
+        self.assertEqual(naukri_search_url("C++ / ML dev", 1), "https://www.naukri.com/c-ml-dev-jobs?jobAge=7")
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_parse_salary_max_inr():
+    import sys; sys.path.insert(0, "backend")
+    from services.auto_apply import parse_salary_max_inr
+    assert parse_salary_max_inr("Experience: 3-6 Yrs. Salary: 8-18 Lacs PA.") == 1_800_000
+    assert parse_salary_max_inr("Salary: 20 - 35 LPA") == 3_500_000
+    assert parse_salary_max_inr("Salary: 1-1.5 Cr") == 15_000_000
+    assert parse_salary_max_inr("Experience: 3-6 Yrs. Skills: Python") is None

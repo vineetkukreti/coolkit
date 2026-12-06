@@ -157,7 +157,13 @@ def role_search_terms(cp: dict | None = None, legacy_default: list[str] | None =
     `legacy_default` (the scraper's original list) to keep behaviour unchanged."""
     cp = _cp(cp)
     if cp.get("_legacy") and legacy_default is not None:
-        return list(legacy_default)
+        # Owner keeps the scraper's original list, plus any target roles they
+        # added in Settings (e.g. Forward Deployed Engineer).
+        out = list(legacy_default)
+        if cp.get("_stored"):
+            seen = {t.lower() for t in out}
+            out += [r for r in (cp.get("target_roles") or []) if r and r.lower() not in seen]
+        return out
     return list(cp.get("target_roles") or [])
 
 
@@ -181,7 +187,12 @@ def role_title_keywords(cp: dict | None = None, legacy_default=None) -> set[str]
     Empty profile → empty set (scraper keeps nothing rather than guessing)."""
     cp = _cp(cp)
     if cp.get("_legacy") and legacy_default is not None:
-        return set(legacy_default)
+        if not cp.get("_stored"):
+            return set(legacy_default)
+        kws = set(legacy_default) | {r.lower() for r in (cp.get("target_roles") or [])}
+        for aliases in (cp.get("role_keywords") or {}).values():
+            kws.update(a.lower() for a in aliases if a)
+        return kws
     kws = {r.lower() for r in (cp.get("target_roles") or [])}
     for aliases in (cp.get("role_keywords") or {}).values():
         kws.update(a.lower() for a in aliases if a)

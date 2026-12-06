@@ -34,7 +34,10 @@ SETTINGS_KEY = "agent_connectors"
 BROWSER_PROVIDERS = ("playwright", "obscura")
 RUNNERS = ("builtin", "claude", "codex", "agy")
 CLI_RUNNERS = ("claude", "codex", "agy")
-DEFAULT_AGY_TEMPLATE = "agy {prompt}"
+DEFAULT_AGY_TEMPLATE = "agy -p {prompt}"
+# Which engine writes text (emails, evaluations, extraction): "api" = Ollama/NVIDIA/Gemini
+# chain; a CLI name = that coding-agent terminal does the work and no AI API is called.
+AI_ENGINES = ("api", "claude", "codex", "agy")
 CLI_TIMEOUT_S = 300
 MAX_PROMPT_CHARS = 20000
 MAX_OUTPUT_CHARS = 60000
@@ -46,6 +49,7 @@ _DEFAULTS = {
     "obscura_api_key_enc": "",
     "default_runner": "builtin",
     "agy_template": DEFAULT_AGY_TEMPLATE,
+    "ai_engine": "api",
 }
 
 
@@ -74,6 +78,7 @@ def public_connectors() -> dict:
         "default_runner": c["default_runner"],
         "agy_template": c["agy_template"],
         "agy_template_verified": False,
+        "ai_engine": c["ai_engine"],
         "cli_runners_allowed": cli_runners_allowed(),
     }
 
@@ -135,6 +140,11 @@ def save_connectors(updates: dict) -> dict:
             errors.append("default_runner must be one of " + ", ".join(RUNNERS))
         else:
             c["default_runner"] = updates["default_runner"]
+    if "ai_engine" in updates:
+        if updates["ai_engine"] not in AI_ENGINES:
+            errors.append("ai_engine must be one of " + ", ".join(AI_ENGINES))
+        else:
+            c["ai_engine"] = updates["ai_engine"]
     if "agy_template" in updates:
         err = validate_agy_template(updates["agy_template"])
         if err:
@@ -174,8 +184,12 @@ def detect_clis(which=shutil.which, run=subprocess.run) -> list[dict]:
     return out
 
 
+LEAN_SYSTEM = "You are a careful assistant for a job seeker. Follow the instructions exactly."
+WEB_TOOLS = "WebSearch,WebFetch"
+
+
 def build_runner_command(runner: str, prompt: str, agy_template: str = DEFAULT_AGY_TEMPLATE,
-                         which=shutil.which) -> list[str]:
+                         which=shutil.which, web: bool = False, system: str = "") -> list[str]:
     """Build the argv for a CLI runner. The prompt is always exactly one argv element
     (or embedded inside one template token) — never interpreted by a shell."""
     if runner not in CLI_RUNNERS:
@@ -189,9 +203,17 @@ def build_runner_command(runner: str, prompt: str, agy_template: str = DEFAULT_A
     if not exe:
         raise FileNotFoundError(f"{runner} is not installed on this server (not on PATH)")
     if runner == "claude":
-        return [exe, "-p", prompt, "--output-format", "json"]
+        # Lean mode: no MCP servers, user settings, plugins or session files and our
+        # own short system prompt — ~35x fewer tokens per call than a default run.
+        # Tools are off unless this is a web-research task.
+        cmd = [exe, "-p", prompt, "--output-format", "json", "--strict-mcp-config",
+               "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
+               "--system-prompt", (system or LEAN_SYSTEM)[:4000], "--tools", WEB_TOOLS if web else ""]
+        if web:
+            cmd += ["--allowedTools", WEB_TOOLS]
+        return cmd
     if runner == "codex":
-        return [exe, "exec", prompt]
+        return [exe, "exec", "--skip-git-repo-check"] + (["--search"] if web else []) + [prompt]
     err = validate_agy_template(agy_template)
     if err:
         raise ValueError(err)
@@ -214,13 +236,17 @@ def _parse_cli_output(runner: str, stdout: str) -> tuple[str, float | None]:
 
 
 def run_cli(runner: str, prompt: str, timeout: int = CLI_TIMEOUT_S, run=subprocess.run,
-            which=shutil.which) -> dict:
+            which=shutil.which, web: bool = False, system: str = "") -> dict:
     """Run a coding-agent CLI. Returns {status, output, cost, command} or {status:error, message}."""
     if not cli_runners_allowed():
         return {"status": "error", "message": "CLI runners are disabled for this account on a shared server."}
     c = get_connectors()
     try:
-        cmd = build_runner_command(runner, prompt, c.get("agy_template") or DEFAULT_AGY_TEMPLATE, which=which)
+        if system and runner != "claude":  # only claude takes a separate system prompt
+            prompt = f"{system}\n\n{prompt}"
+            system = ""
+        cmd = build_runner_command(runner, prompt, c.get("agy_template") or DEFAULT_AGY_TEMPLATE, which=which,
+                                   web=web, system=system)
     except (ValueError, FileNotFoundError) as e:
         return {"status": "error", "message": str(e)}
     started = time.monotonic()
@@ -241,6 +267,31 @@ def run_cli(runner: str, prompt: str, timeout: int = CLI_TIMEOUT_S, run=subproce
             "command": [os.path.basename(cmd[0])] + ["<prompt>" if prompt[:50] in a else a for a in cmd[1:]]}
 
 
+def active_ai_engine() -> str:
+    """The CLI that should write AI text for the current user, or "" for the API chain."""
+    try:
+        engine = get_connectors().get("ai_engine") or "api"
+    except Exception:
+        return ""
+    if engine in CLI_RUNNERS and cli_runners_allowed():
+        return engine
+    return ""
+
+
+_ENGINE_SLOTS = threading.Semaphore(int(os.getenv("COOLKIT_CLI_CONCURRENCY", "2")))
+
+
+def call_engine(engine: str, prompt: str, system_prompt: str = "", timeout: int = 240, web: bool = False) -> str:
+    """Run one text-generation request on a coding-agent CLI. Raises on failure."""
+    full = prompt + ("\n\nReply with only the requested output." if web else
+                     "\n\nReply with only the requested output. Do not use tools, read files or run commands.")
+    with _ENGINE_SLOTS:
+        res = run_cli(engine, full, timeout=timeout, web=web, system=system_prompt.strip())
+    if res.get("status") != "ok" or not (res.get("output") or "").strip():
+        raise RuntimeError(res.get("message") or f"{engine} returned an empty response")
+    return res["output"].strip()
+
+
 def run_builtin(prompt: str, system: str = "", max_tokens: int = 2000, llm=None) -> dict:
     if llm is None:
         from llm.client import call_cloud_llm as llm
@@ -256,11 +307,11 @@ def run_builtin(prompt: str, system: str = "", max_tokens: int = 2000, llm=None)
 
 
 def run_prompt(runner: str, prompt: str, system: str = "", llm=None, run=subprocess.run,
-               which=shutil.which) -> dict:
-    """Run a prompt on the chosen runner; CLI failures fall back to the built-in LLM."""
+               which=shutil.which, web: bool = False) -> dict:
+    """Run a prompt on the chosen runner; CLI failures fall back to the built-in LLM.
+    web=True lets the CLI agent search and read the web itself (claude/codex)."""
     if runner in CLI_RUNNERS:
-        full = f"{system}\n\n{prompt}" if system else prompt
-        res = run_cli(runner, full, run=run, which=which)
+        res = run_cli(runner, prompt, run=run, which=which, web=web, system=system)
         if res["status"] == "ok":
             return {**res, "runner": runner}
         fb = run_builtin(prompt, system, llm=llm)

@@ -317,8 +317,13 @@ def _build_email_agent_prompt():
     if projects:
         project_section = "\nProjects (pick 2-3 that BEST match the target role):\n"
         for i, proj in enumerate(projects, 1):
-            pname = proj.get("name", f"Project {i}")
-            pdesc = proj.get("description", "")
+            if isinstance(proj, dict):
+                pname = proj.get("name", f"Project {i}")
+                pdesc = proj.get("description", "")
+            else:  # profiles saved from Settings store projects as plain strings
+                pname, pdesc = str(proj).strip(), ""
+                if not pname:
+                    continue
             project_section += f"{i}. {pname}"
             if pdesc:
                 project_section += f" — {pdesc}"
@@ -426,7 +431,11 @@ BAD opening (NEVER do this):
 - Weak content → focus on domain relevance"""
 
 
-EMAIL_AGENT_PROMPT = _build_email_agent_prompt()
+def __getattr__(name):
+    # Kept for backward compatibility; built per call so each user gets their own profile.
+    if name == "EMAIL_AGENT_PROMPT":
+        return _build_email_agent_prompt()
+    raise AttributeError(name)
 
 
 def _build_email_input(post_data: dict) -> str:
@@ -464,7 +473,7 @@ def _generate_email_with_gemini(post_data: dict) -> dict:
     from llm.client import call_cloud_llm
 
     input_block = _build_email_input(post_data)
-    prompt = f"{EMAIL_AGENT_PROMPT}\n\n━━━ INPUT DATA FOR THIS EMAIL ━━━\n\n{input_block}\n\nGenerate the email now."
+    prompt = f"{_build_email_agent_prompt()}\n\n━━━ INPUT DATA FOR THIS EMAIL ━━━\n\n{input_block}\n\nGenerate the email now."
 
     if post_data.get("variant_instruction"):
         prompt += f"\n\nSTRATEGY: {post_data['variant_instruction']}"
@@ -487,7 +496,7 @@ def _generate_email_with_gemini(post_data: dict) -> dict:
 def _generate_email_with_ollama(post_data: dict) -> dict:
     """Generate email using local Ollama, fallback to Gemini."""
     input_block = _build_email_input(post_data)
-    prompt = f"{EMAIL_AGENT_PROMPT}\n\n━━━ INPUT DATA FOR THIS EMAIL ━━━\n\n{input_block}\n\nGenerate the email now."
+    prompt = f"{_build_email_agent_prompt()}\n\n━━━ INPUT DATA FOR THIS EMAIL ━━━\n\n{input_block}\n\nGenerate the email now."
 
     try:
         resp = requests.post(
@@ -501,6 +510,56 @@ def _generate_email_with_ollama(post_data: dict) -> dict:
         return _generate_email_with_gemini(post_data)
 
     return _parse_generated_email(text, post_data)
+
+
+EMAIL_BATCH_SIZE = 8
+
+
+def _batch_input_block(post_data: dict) -> str:
+    block = _build_email_input(post_data)
+    if post_data.get("variant_instruction"):
+        block += f"\nSTRATEGY: {post_data['variant_instruction']}"
+    ctx = post_data.get("referral_context") or {}
+    contact = (ctx.get("contacts") or [None])[0]
+    if contact:
+        block += (f"\nCONNECTION AT COMPANY: {contact.get('name', 'someone')} ({contact.get('headline', '')}). "
+                  f"{contact.get('detail', '')}. Mention briefly and naturally.")
+    return block
+
+
+def generate_emails_batch(posts: list[dict], llm=None) -> list[dict]:
+    """Write several cold emails in ONE AI call (the expensive part of a coding-agent
+    call is its fixed start-up, so batching cuts cost and time roughly N-fold).
+    Returns one {subject, body, error?} per input, in order. Inputs the model skipped
+    or garbled come back with an error so the caller can fall back to one-by-one."""
+    if not posts:
+        return []
+    if llm is None:
+        from llm.client import call_cloud_llm as llm
+    blocks = [f"### INPUT id=e{i + 1}\n{_batch_input_block(p)}" for i, p in enumerate(posts)]
+    prompt = (f"{_build_email_agent_prompt()}\n\n━━━ BATCH MODE ━━━\n"
+              f"Write {len(posts)} separate emails, one for EACH input below. Apply every rule above to each "
+              "email independently — do not reuse sentences between emails.\n"
+              'Return ONLY a JSON array: [{"id": "e1", "subject": "...", "body": "..."}, ...]\n\n'
+              + "\n\n".join(blocks))
+    out = [{"subject": "", "body": "", "error": "missing from batch"} for _ in posts]
+    try:
+        text = llm(prompt, max_tokens=min(900 * len(posts), 8000), temperature=0.7)
+        m = re.search(r"\[[\s\S]*\]", text or "")
+        items = json.loads(m.group(0)) if m else []
+    except Exception as e:
+        return [{"subject": "", "body": "", "error": f"batch failed: {str(e)[:200]}"} for _ in posts]
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        mm = re.fullmatch(r"e(\d+)", str(item.get("id", "")).strip())
+        idx = int(mm.group(1)) - 1 if mm else -1
+        if not 0 <= idx < len(posts):
+            continue
+        subject, body = str(item.get("subject") or "").strip(), str(item.get("body") or "").strip()
+        if subject and len(body) > 50:
+            out[idx] = _parse_generated_email(f"Subject: {subject}\n\n{body}", posts[idx])
+    return out
 
 
 def _parse_generated_email(text: str, post_data: dict) -> dict:

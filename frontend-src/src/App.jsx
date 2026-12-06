@@ -20,6 +20,7 @@ import Pipeline from './pages/Pipeline'
 import LeadDetail from './pages/LeadDetail'
 import AITools from './pages/AITools'
 import ResumeBuilder from './pages/ResumeBuilder'
+import ResumeTailor from './pages/ResumeTailor'
 import MarketIntel from './pages/MarketIntel'
 import AgentHub from './pages/AgentHub'
 import SettingsPage from './pages/Settings'
@@ -138,6 +139,7 @@ function AppShell() {
             <Route path="/insights" element={<InsightsPage />} />
             <Route path="/ai-tools" element={<AITools />} />
             <Route path="/resume-builder" element={<ResumeBuilder />} />
+            <Route path="/resume-tailor" element={<ResumeTailor />} />
             <Route path="/market" element={<MarketIntel />} />
             <Route path="/agents" element={<AgentHub />} />
             <Route path="/skills" element={<Navigate to="/market?tab=all" replace />} />

@@ -420,7 +420,7 @@ def run_full_analysis(conn: sqlite3.Connection, use_llm: bool = False, llm_sampl
 
         # Phase 2: LLM enrichment (optional)
         from user_settings import get_ai_key
-        if use_llm and (get_ai_key("nvidia") or get_ai_key("gemini")):
+        if use_llm and (get_ai_key("nvidia") or get_ai_key("gemini") or _cli_engine_on()):
             with _analysis_lock:
                 analysis_state["phase"] = "llm_enrichment"
                 analysis_state["processed"] = 0
@@ -803,6 +803,14 @@ def _cache_get(cache: dict):
 def _cache_put(cache: dict, data) -> None:
     cache[_focus()[0]] = {"data": data, "fetched_at": datetime.now()}
 _CACHE_TTL = timedelta(hours=24)
+
+
+def _cli_engine_on() -> bool:
+    try:
+        from services.agent_connectors import active_ai_engine
+        return bool(active_ai_engine())
+    except Exception:
+        return False
 
 
 def _call_gemini(prompt: str, max_tokens: int = 2000) -> str | None:

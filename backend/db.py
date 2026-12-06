@@ -26,14 +26,16 @@ import contextvars
 from pathlib import Path
 from datetime import datetime
 
-DB_PATH = Path("data/linkedin_jobs.db")
+# Anchored to the repo root so scripts run from any directory hit the same data.
+_ROOT = Path(__file__).resolve().parent.parent
+DB_PATH = _ROOT / "data" / "linkedin_jobs.db"
 
 # ─── Multi-user isolation ────────────────────────────────────────────────────
 # Each user gets their own SQLite file under data/users/<id>/data.db. The shared
 # users table lives in a separate auth DB. The current request's user id is held
 # in a context var; init_db() (with no explicit path) resolves the right file.
-AUTH_DB_PATH = Path("data/auth.db")
-USERS_DIR = Path("data/users")
+AUTH_DB_PATH = _ROOT / "data" / "auth.db"
+USERS_DIR = _ROOT / "data" / "users"
 
 # Set per-request by the auth middleware (and per-worker via worker_ctx).
 # None means "no user context" — only reachable from the CLI or tests, which
@@ -857,6 +859,7 @@ def get_unapplied_jobs(conn: sqlite3.Connection, limit: int = 600) -> list[dict]
                   (SELECT j4.experience FROM jobs j4 WHERE j4.post_id = p.id LIMIT 1) as experience
            FROM posts p
            WHERE p.is_hiring = 1
+             AND COALESCE(NULLIF(p.post_url, ''), NULLIF(p.apply_url, '')) IS NOT NULL
              AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_url = p.post_url)
            ORDER BY
              p.smart_score DESC NULLS LAST,

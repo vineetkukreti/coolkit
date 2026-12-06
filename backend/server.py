@@ -267,9 +267,11 @@ from routes.tools import router as tools_router
 from routes.auto_apply import router as auto_apply_router
 from routes.skills_intel import router as skills_intel_router
 from routes.orchestrator import router as orchestrator_router
+from routes.autopilot import router as autopilot_router
 from routes.copilot import router as copilot_router
 from routes.auth import router as auth_router
 from routes.resume import router as resume_router
+from routes.resume_tailor import router as resume_tailor_router
 from routes.market import router as market_router
 from routes.agents import router as agents_router
 from routes.me import router as me_router
@@ -287,8 +289,10 @@ app.include_router(tools_router)
 app.include_router(auto_apply_router)
 app.include_router(skills_intel_router)
 app.include_router(orchestrator_router)
+app.include_router(autopilot_router)
 app.include_router(copilot_router)
 app.include_router(resume_router)
+app.include_router(resume_tailor_router)
 app.include_router(market_router)
 app.include_router(agents_router)
 app.include_router(me_router)
@@ -308,6 +312,13 @@ def _start_imap_polling():
 # ───────────────────────────────────────────────
 # Graceful shutdown for background workers
 # ───────────────────────────────────────────────
+
+@app.on_event("startup")
+def _start_autopilot_scheduler():
+    """Daily autopilot for the owner account (no-op unless enabled in its settings)."""
+    from services.autopilot import start_scheduler
+    start_scheduler()
+
 
 @app.on_event("shutdown")
 def shutdown_event():

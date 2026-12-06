@@ -72,6 +72,12 @@ def _resume_text() -> tuple[str, str, str]:
 
 def ai_configured() -> bool:
     """True if the current user can reach a cloud LLM (own key, or the legacy owner's .env)."""
+    try:
+        from services.agent_connectors import active_ai_engine
+        if active_ai_engine():
+            return True
+    except Exception:
+        pass
     return us.is_legacy_owner() or bool(us.get_ai_key("gemini") or us.get_ai_key("nvidia"))
 
 

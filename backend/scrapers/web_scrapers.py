@@ -50,9 +50,10 @@ def _process_job_into_post(job: dict, source: str, term: str, dedup, all_posts: 
 
     domain = score_domain_relevance(content)
 
-    # Try LLM extraction for richer data
+    # LLM extraction only when the card lacks structure; job-board cards already give
+    # title/company/location, and one LLM call per card made big scrapes take hours.
     llm = {}
-    if len(content) > 50:
+    if len(content) > 50 and not (title and company):
         llm = llm_extract(content)
 
     roles = llm.get("role") or extract_roles(content)
@@ -806,6 +807,30 @@ def _scrape_naukri_with_playwright(page, url: str, emit) -> list[dict]:
         return cards.filter(c => { if (seen.has(c.jobUrl)) return false; seen.add(c.jobUrl); return true; });
     }""")
 
+NAUKRI_PAGE_SIZE = 20   # cards per search-results page
+NAUKRI_MAX_PAGES = 5    # per search term; keeps request volume modest
+
+
+def naukri_search_url(term: str, page_no: int = 1, years: int | None = None) -> str:
+    """Naukri SRP URL. Page N>1 is /<kw>-jobs-N; experience filters to the user's own years."""
+    kw = re.sub(r"[^a-z0-9]+", "-", term.lower()).strip("-")
+    path = f"{kw}-jobs" if page_no <= 1 else f"{kw}-jobs-{page_no}"
+    params = ["jobAge=7"]
+    if years is not None:
+        params.insert(0, f"experience={int(years)}")
+    return f"https://www.naukri.com/{path}?{'&'.join(params)}"
+
+
+def _naukri_years() -> int | None:
+    """Per-user years of experience from the career profile (None = no filter)."""
+    try:
+        from user_settings import get_career_profile
+        y = get_career_profile().get("years_experience")
+        return max(0, min(int(y), 30)) if y is not None else None
+    except Exception:
+        return None
+
+
 def scrape_naukri(page, conn, max_posts: int = 100, on_event=None) -> list[dict]:
     """Scrape Naukri.com job listings via Scrapling, with Playwright fallback."""
     all_posts = []
@@ -820,6 +845,7 @@ def scrape_naukri(page, conn, max_posts: int = 100, on_event=None) -> list[dict]
     ]
     search_terms = role_search_terms(legacy_default=search_terms)  # per-user
 
+    years = _naukri_years()
     emit({"type": "info", "message": "Starting Naukri scraper with Scrapling..."})
 
     for si, term in enumerate(search_terms):
@@ -828,23 +854,35 @@ def scrape_naukri(page, conn, max_posts: int = 100, on_event=None) -> list[dict]
 
         emit({"type": "search", "query": f"Naukri: {term}", "index": si + 1, "total": len(search_terms)})
 
-        kw = term.replace(" ", "-")
-        url = f"https://www.naukri.com/{kw}-jobs?experience=1&experience=3&jobAge=7"
-        try:
-            jobs = _scrape_naukri_with_scrapling(url)
-        except ModuleNotFoundError:
-            emit({"type": "error", "message": "Scrapling is not installed. Install requirements and retrying with Playwright fallback."})
-            jobs = _scrape_naukri_with_playwright(page, url, emit) if page else []
-        except Exception as e:
-            emit({"type": "error", "message": f"Naukri Scrapling error: {str(e)[:200]}. Retrying with Playwright fallback."})
-            jobs = _scrape_naukri_with_playwright(page, url, emit) if page else []
-
-        emit({"type": "extract", "count": len(jobs)})
-
-        for job in jobs:
+        seen_urls: set[str] = set()
+        for page_no in range(1, NAUKRI_MAX_PAGES + 1):
             if len(all_posts) >= max_posts:
                 break
-            _process_job_into_post(job, "Naukri", term, dedup, all_posts, emit)
+            url = naukri_search_url(term, page_no, years)
+            try:
+                jobs = _scrape_naukri_with_scrapling(url)
+            except ModuleNotFoundError:
+                emit({"type": "error", "message": "Scrapling is not installed. Install requirements and retrying with Playwright fallback."})
+                jobs = _scrape_naukri_with_playwright(page, url, emit) if page else []
+            except Exception as e:
+                emit({"type": "error", "message": f"Naukri Scrapling error: {str(e)[:200]}. Retrying with Playwright fallback."})
+                jobs = _scrape_naukri_with_playwright(page, url, emit) if page else []
+
+            # Naukri serves the last page again for out-of-range page numbers: stop on no new URLs.
+            new_jobs = [j for j in jobs if j.get("jobUrl") and j["jobUrl"] not in seen_urls]
+            emit({"type": "extract", "count": len(new_jobs), "page": page_no})
+            if not new_jobs:
+                break
+            seen_urls.update(j["jobUrl"] for j in new_jobs)
+
+            for job in new_jobs:
+                if len(all_posts) >= max_posts:
+                    break
+                _process_job_into_post(job, "Naukri", term, dedup, all_posts, emit)
+
+            if len(jobs) < NAUKRI_PAGE_SIZE:
+                break  # short page = last page
+            time.sleep(random.uniform(3, 6))
 
         time.sleep(random.uniform(2, 4))
 

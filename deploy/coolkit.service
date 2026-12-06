@@ -1,0 +1,20 @@
+# systemd *user* service: runs coolkit on login and restarts it if it crashes.
+# Install:
+#   mkdir -p ~/.config/systemd/user && cp deploy/coolkit.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now coolkit
+#   loginctl enable-linger $USER        # keep it running even when logged out
+# Logs: journalctl --user -u coolkit -f
+[Unit]
+Description=coolkit job-search server (autopilot)
+After=network-online.target graphical-session.target
+
+[Service]
+WorkingDirectory=%h/Desktop/projects/coolkit
+ExecStart=%h/Desktop/projects/coolkit/run.sh --prod
+# The browser runs visibly (Naukri blocks headless), so it needs your desktop display.
+Environment=DISPLAY=:0
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

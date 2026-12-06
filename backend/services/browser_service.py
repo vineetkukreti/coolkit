@@ -180,6 +180,23 @@ def _start_browser():
     browser_state["status"] = "ready"
 
 
+def get_lane_page(key: str):
+    """A second tab in the same logged-in browser (e.g. 'naukri_page'), created on demand.
+    Runs on the browser thread. Returns None if the browser isn't running."""
+    ctx = browser_state.get("browser")
+    if not ctx or not browser_state.get("running"):
+        return None
+    page = browser_state.get(key)
+    try:
+        if page is not None and not page.is_closed():
+            return page
+    except Exception:
+        pass
+    page = ctx.new_page()
+    browser_state[key] = page
+    return page
+
+
 def _stop_browser():
     try:
         ctx = browser_state["browser"]

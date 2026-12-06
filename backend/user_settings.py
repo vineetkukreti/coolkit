@@ -21,7 +21,7 @@ from pathlib import Path
 
 import db
 
-SECRET_KEY_PATH = Path("data/.secret_key")
+SECRET_KEY_PATH = Path(__file__).resolve().parent.parent / "data" / ".secret_key"
 
 SETTINGS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS user_settings (
@@ -263,7 +263,7 @@ JOB_TYPES = ("full_time", "part_time", "contract", "internship", "temporary", "f
 
 CAREER_LIST_FIELDS = ("target_roles", "domains", "domain_keywords", "locations",
                       "active_regions", "excluded_companies", "job_types",
-                      "languages", "sources_enabled")
+                      "languages", "sources_enabled", "no_apply_roles")
 CAREER_FIELDS = CAREER_LIST_FIELDS + (
     "seniority", "years_experience", "skills", "role_keywords", "remote_pref",
     "min_salary", "salary_currency", "headline", "summary")
@@ -279,7 +279,7 @@ def _blank_career_profile() -> dict:
         "skills": {}, "domains": [], "domain_keywords": [], "locations": [],
         "active_regions": [], "remote_pref": "", "min_salary": 0, "salary_currency": "",
         "excluded_companies": [], "job_types": [], "languages": [], "headline": "",
-        "summary": "", "sources_enabled": [],
+        "summary": "", "sources_enabled": [], "no_apply_roles": [],
     }
 
 

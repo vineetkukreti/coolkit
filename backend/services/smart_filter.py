@@ -523,6 +523,7 @@ def filter_unapplied(
                   (SELECT j4.experience FROM jobs j4 WHERE j4.post_id = p.id LIMIT 1) as experience
            FROM posts p
            WHERE p.is_hiring = 1
+             AND COALESCE(NULLIF(p.post_url, ''), NULLIF(p.apply_url, '')) IS NOT NULL
              AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_url = p.post_url)
              AND (p.smart_score IS NOT NULL AND p.smart_score >= ?)
            ORDER BY

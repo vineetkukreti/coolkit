@@ -43,7 +43,8 @@ def _orch_emit(event: dict):
 
 # ─── Daily Cycle ─────────────────────────────────────────────────────────────
 
-def run_daily_cycle(max_applications: int = 500, run_scrapers: bool = True):
+def run_daily_cycle(max_applications: int = 500, run_scrapers: bool = True,
+                    channels=None, scrape_sources=None):
     """Full daily pipeline: Scrape → Rank → Apply → Report."""
 
     with _orch_lock:
@@ -67,7 +68,7 @@ def run_daily_cycle(max_applications: int = 500, run_scrapers: bool = True):
                 orchestrator_state["phase"] = "scraping"
 
             _orch_emit({"type": "info", "message": "Phase 1: Running scrapers..."})
-            _run_scraper_phase()
+            _run_scraper_phase(scrape_sources)
 
             if _orch_stop.is_set():
                 _orch_emit({"type": "info", "message": "Stopped by user"})
@@ -112,8 +113,8 @@ def run_daily_cycle(max_applications: int = 500, run_scrapers: bool = True):
             from browser_guard import browser_allowed
             page = browser_state.get("page") if browser_allowed() else None
 
-            engine = AutoApplyEngine(conn, page=page)
-            engine.run(max_applications=target)
+            engine = AutoApplyEngine(conn, page=page, may_use_browser=browser_allowed(), channels=channels)
+            engine.run(max_applications=target, jobs=unapplied)
 
         # ── Phase 3: Report ──
         with _orch_lock:
@@ -148,35 +149,43 @@ def run_daily_cycle(max_applications: int = 500, run_scrapers: bool = True):
             orchestrator_state["phase"] = None
 
 
-def _run_scraper_phase():
-    """Run all scrapers (API first, then browser if available)."""
-    from services.scraper_service import _scraper_coordinator, scraper_state, _scraper_lock
+API_SOURCES = ("remoteok", "himalayas", "hn")
 
-    # Check if scraper is already running
+
+def _run_scraper_phase(sources=None):
+    """Run scrapers. `sources` limits the run (autopilot); None = default API + browser set."""
+    from services.scraper_service import _scraper_coordinator, scraper_state, _scraper_lock
+    from db import current_user_id
+
     with _scraper_lock:
         if scraper_state["running"]:
             _orch_emit({"type": "info", "message": "Scraper already running, skipping scrape phase"})
             return
 
-    # Run API scrapers (no browser needed)
-    api_sources = ["remoteok", "himalayas", "hn"]
-    _orch_emit({"type": "info", "message": f"Running API scrapers: {', '.join(api_sources)}"})
+    if sources is None:
+        api_sources = list(API_SOURCES)
+        browser_sources = ["naukri", "linkedin", "google", "wellfound", "yc"]
+    else:
+        api_sources = [s for s in sources if s in API_SOURCES]
+        browser_sources = [s for s in sources if s not in API_SOURCES]
 
-    try:
-        _scraper_coordinator(max_posts=200, sources=api_sources)
-    except Exception as e:
-        _orch_emit({"type": "error", "message": f"API scraper error: {str(e)[:200]}"})
+    if api_sources:
+        _orch_emit({"type": "info", "message": f"Running API scrapers: {', '.join(api_sources)}"})
+        try:
+            _scraper_coordinator(max_posts=200, sources=api_sources, user_id=current_user_id.get())
+        except Exception as e:
+            _orch_emit({"type": "error", "message": f"API scraper error: {str(e)[:200]}"})
 
-    # Run browser scrapers if browser is available
+    if not browser_sources:
+        return
     from services.browser_service import browser_state
     from browser_guard import browser_allowed
     if not browser_allowed():
         _orch_emit({"type": "info", "message": "Browser scrapers are owner-only — skipping them for this account"})
     elif browser_state.get("running"):
-        browser_sources = ["linkedin", "google", "wellfound", "yc"]
         _orch_emit({"type": "info", "message": f"Running browser scrapers: {', '.join(browser_sources)}"})
         try:
-            _scraper_coordinator(max_posts=200, sources=browser_sources)
+            _scraper_coordinator(max_posts=200, sources=browser_sources, user_id=current_user_id.get())
         except Exception as e:
             _orch_emit({"type": "error", "message": f"Browser scraper error: {str(e)[:200]}"})
     else:

@@ -77,3 +77,19 @@ def api_review_run(run_id: int, req: dict):
     if res["status"] != "ok":
         return _bad(res["message"], res.get("code", 400))
     return res
+
+
+@router.get("/api/agents/squads")
+def api_squads():
+    from services.agent_hub import public_squads
+    return {"status": "ok", "squads": public_squads()}
+
+
+@router.post("/api/agents/squads/{squad}")
+def api_spawn_squad(squad: str, req: dict | None = None):
+    from services.agent_hub import spawn_squad
+    req = req or {}
+    res = spawn_squad(squad, req.get("inputs") or {}, runner=req.get("runner"))
+    if res["status"] != "ok":
+        return _bad(res["message"])
+    return res

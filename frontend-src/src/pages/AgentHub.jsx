@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Bot, ListChecks, Plug, History, Loader2, Play, Check, X, Globe, Terminal, ChevronDown, ChevronRight, Save,
-  AlertTriangle, ExternalLink,
+  AlertTriangle, ExternalLink, Users,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useToast } from '../components/Toast'
@@ -12,7 +12,7 @@ import { Skeleton, EmptyState, ErrorState, primaryBtn, secondaryBtn } from '../c
 const CARD = 'bg-surface border border-border rounded-xl p-5'
 const INPUT = 'w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-text-primary placeholder-text-tertiary focus:outline-none focus:border-accent'
 const LABEL = 'block text-[11px] uppercase tracking-wide text-text-secondary mb-1'
-const RUNNER_LABEL = { builtin: 'Built-in AI (NVIDIA → Gemini)', claude: 'Claude Code CLI', codex: 'Codex CLI', agy: 'Antigravity CLI (agy)' }
+const RUNNER_LABEL = { builtin: 'Built-in AI (your AI engine)', claude: 'Claude Code CLI', codex: 'Codex CLI', agy: 'Antigravity CLI (agy)' }
 const STATUS_CLS = {
   queued: 'bg-surface-2 text-text-secondary', running: 'bg-info-bg text-info',
   needs_review: 'bg-warning-bg text-warning', done: 'bg-success-bg text-success', failed: 'bg-danger-bg text-danger',
@@ -51,6 +51,14 @@ function RunOutput({ run }) {
           {out.draft_outreach_id && <p className="mt-2 text-success">Saved as draft #{out.draft_outreach_id} in <Link className="underline" to="/outreach">Outreach</Link> — not sent.</p>}
         </div>
       )}
+      {out.emails && out.emails.map((e, i) => (
+        <div key={i} className="rounded-lg border border-border p-3">
+          <p><span className="text-text-tertiary">To:</span> {e.to}</p>
+          <p><span className="text-text-tertiary">Subject:</span> {e.subject}</p>
+          <pre className="whitespace-pre-wrap mt-2 font-sans">{e.body}</pre>
+        </div>
+      ))}
+      {out.draft_outreach_ids && <p className="text-success">{out.draft_outreach_ids.length} drafts saved in <Link className="underline" to="/outreach">Outreach</Link> — not sent.</p>}
       {out.text && <pre className="whitespace-pre-wrap font-sans">{out.text}</pre>}
       {out.latex && <textarea readOnly rows={8} className={`${INPUT} font-mono text-[11px]`} value={out.latex} />}
       {out.data && <pre className="whitespace-pre-wrap font-mono text-[11px] max-h-96 overflow-auto">{JSON.stringify(out.data, null, 2)}</pre>}
@@ -82,7 +90,11 @@ function AgentsTab({ onStarted }) {
     api.getAgentCatalog().then((r) => setCatalog(r.agents)).catch((e) => setError(e.message))
   }, [])
   useEffect(() => { load() }, [load])
-  useEffect(() => { if (conn.data) setRunner(conn.data.connectors.default_runner) }, [conn.data])
+  useEffect(() => {
+    if (!conn.data) return
+    const c = conn.data.connectors
+    setRunner(c.ai_engine && c.ai_engine !== 'api' && c.cli_runners_allowed ? c.ai_engine : c.default_runner)
+  }, [conn.data])
 
   const installed = new Set((conn.data?.clis || []).filter((c) => c.installed).map((c) => c.name))
   const allowed = conn.data?.connectors.cli_runners_allowed
@@ -105,6 +117,8 @@ function AgentsTab({ onStarted }) {
   if (error) return <ErrorState title="Could not load agents" description={error} onRetry={load} />
   if (!catalog) return <Skeleton rows={6} height={64} label="Loading agents…" />
   return (
+    <div className="space-y-4">
+    <Squads runner={runner} onStarted={onStarted} />
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {catalog.map((a) => (
         <div key={a.id} className={CARD}>
@@ -146,6 +160,7 @@ function AgentsTab({ onStarted }) {
           )}
         </div>
       ))}
+    </div>
     </div>
   )
 }
@@ -194,6 +209,86 @@ function RunsTab({ goAgents }) {
   )
 }
 
+function BatchApprovalCard({ run, onDone }) {
+  const { toast } = useToast()
+  const [emails, setEmails] = useState(run.output?.emails || [])
+  const [keep, setKeep] = useState(() => new Set((run.output?.emails || []).map((_, i) => i)))
+  const [busy, setBusy] = useState('')
+  const decide = async (decision) => {
+    setBusy(decision)
+    try {
+      const chosen = emails.filter((_, i) => keep.has(i))
+      const r = await api.reviewAgentRun(run.id, decision === 'approved' ? { decision, edited_output: { emails: chosen } } : { decision })
+      toast({ title: r.message, type: 'success' })
+      onDone()
+    } catch (e) {
+      toast({ title: 'Review failed', description: e.message, type: 'error' })
+    } finally {
+      setBusy('')
+    }
+  }
+  const set = (i, k, v) => setEmails(emails.map((e, j) => (j === i ? { ...e, [k]: v } : e)))
+  return (
+    <div className={`${CARD} xl:col-span-2`}>
+      <p className="text-sm text-text-primary font-semibold">Batch outreach <span className="text-xs text-text-tertiary font-normal">#{run.id} · {emails.length} emails written in one AI call</span></p>
+      <div className="mt-3 space-y-3">
+        {emails.map((e, i) => (
+          <div key={i} className={`rounded-lg border p-3 ${keep.has(i) ? 'border-border' : 'border-border opacity-50'}`}>
+            <label className="flex items-center gap-2 text-xs text-text-secondary mb-2">
+              <input type="checkbox" checked={keep.has(i)} onChange={() => { const n = new Set(keep); n.has(i) ? n.delete(i) : n.add(i); setKeep(n) }} />
+              Keep · {e.to}
+            </label>
+            <input className={`${INPUT} mb-2`} value={e.subject} onChange={(ev) => set(i, 'subject', ev.target.value)} aria-label={`Subject for ${e.to}`} />
+            <textarea rows={6} className={INPUT} value={e.body} onChange={(ev) => set(i, 'body', ev.target.value)} aria-label={`Body for ${e.to}`} />
+          </div>
+        ))}
+      </div>
+      <p className="text-[11px] text-text-tertiary mt-2">Approving saves the kept emails as drafts in Outreach. Nothing is sent.</p>
+      <div className="flex gap-2 mt-3">
+        <button type="button" className={primaryBtn} disabled={!!busy || keep.size === 0} onClick={() => decide('approved')}>{busy === 'approved' ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Approve {keep.size}</button>
+        <button type="button" className={secondaryBtn} disabled={!!busy} onClick={() => decide('rejected')}>{busy === 'rejected' ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />} Reject all</button>
+      </div>
+    </div>
+  )
+}
+
+function Squads({ runner, onStarted }) {
+  const { toast } = useToast()
+  const [squads, setSquads] = useState([])
+  const [role, setRole] = useState('')
+  const [busy, setBusy] = useState('')
+  useEffect(() => { api.getAgentSquads().then((r) => setSquads(r.squads || [])).catch(() => {}) }, [])
+  if (!squads.length) return null
+  const spawn = async (s) => {
+    setBusy(s.id)
+    try {
+      const r = await api.spawnAgentSquad(s.id, { inputs: role ? { role } : {}, runner })
+      toast({ title: r.message, description: 'They run in parallel — results appear under Runs.', type: 'success' })
+      onStarted()
+    } catch (e) {
+      toast({ title: `Couldn't start ${s.name}`, description: e.message, type: 'error' })
+    } finally {
+      setBusy('')
+    }
+  }
+  return (
+    <div className={CARD}>
+      <p className="text-sm font-semibold text-text-primary flex items-center gap-2"><Users size={16} className="text-accent" /> Spawn a squad</p>
+      <p className="text-xs text-text-secondary mt-1">Several agents start at once and work in parallel. With a coding-agent runner they search the web themselves and cite sources.</p>
+      <div className="flex flex-wrap items-end gap-3 mt-3">
+        <label className="block flex-1 min-w-[220px]"><span className={LABEL}>Role (blank = your target roles)</span>
+          <input className={INPUT} value={role} onChange={(e) => setRole(e.target.value)} placeholder="Forward Deployed Engineer" /></label>
+        {squads.map((s) => (
+          <button key={s.id} type="button" className={primaryBtn} disabled={!!busy} onClick={() => spawn(s)} title={s.agent_names.join(', ')}>
+            {busy === s.id ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} {s.name}
+          </button>
+        ))}
+      </div>
+      <p className="text-[11px] text-text-tertiary mt-2">{squads.map((s) => `${s.name}: ${s.agent_names.join(' + ')}`).join(' · ')}</p>
+    </div>
+  )
+}
+
 function ApprovalCard({ run, onDone }) {
   const { toast } = useToast()
   const [email, setEmail] = useState(run.output?.email || { to: '', subject: '', body: '' })
@@ -232,7 +327,7 @@ function ApprovalsTab() {
   if (error && !runs) return <ErrorState title="Could not load approvals" description={error} onRetry={load} />
   if (!runs) return <Skeleton rows={3} height={120} label="Loading approvals…" />
   if (!runs.length) return <EmptyState icon={ListChecks} title="Nothing to approve" description="Agents that would contact someone (emails, follow-ups) stop here for your review." />
-  return <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">{runs.map((r) => <ApprovalCard key={r.id} run={r} onDone={load} />)}</div>
+  return <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">{runs.map((r) => (r.output?.emails ? <BatchApprovalCard key={r.id} run={r} onDone={load} /> : <ApprovalCard key={r.id} run={r} onDone={load} />))}</div>
 }
 
 // ─── Connectors ────────────────────────────────────────────────────────────

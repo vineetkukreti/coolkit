@@ -43,6 +43,7 @@ RATE_LIMITS = {
     "email_apply": (10, 30),
     "indeed": (30, 60),
     "naukri": (30, 60),
+    "naukri_apply": (40, 90),
     "default": (15, 45),
 }
 
@@ -227,6 +228,189 @@ def _easy_apply_finish(page, submit: bool) -> dict:
         return {"status": "applied", "method": "easy_apply"}
     except Exception as e:
         return {"status": "failed", "method": "easy_apply", "error": str(e)[:200]}
+
+
+# ─── Naukri apply (Apply button + chatbot "recruiter questions" drawer) ──────
+
+NAUKRI_SEL = {
+    "applied": "#already-applied, button:has-text('Applied'), span:has-text('Applied')",
+    "company_site": "#company-site-button, button:has-text('Apply on company site')",
+    "apply": "#apply-button, button.apply-button, button:has-text('Apply')",
+    "login_wall": "#login-layer, form[name='login-form'], a[href*='nlogin/login']",
+    "drawer": "[class*='chatbot_Drawer'], [id*='ChatbotContainer']",
+    "bot_msg": "[class*='chatbot'] li.botItem",
+    "text": "[class*='chatbot'] div.textArea[contenteditable='true']",
+    "radio": "[class*='chatbot'] .ssrc__radio-btn-container",
+    "checkbox": "[class*='chatbot'] .mcc__checkbox, [class*='chatbot'] .multicheckboxes-container label",
+    "chip": "[class*='chatbot'] .chatbot_Chip",
+    "send": "[class*='chatbot'] .sendMsg, [class*='chatbot'] [class*='sendMsg']",
+    "close": "[class*='chatbot_Drawer'] [class*='crossIcon'], [class*='chatbot'] .crossIcon",
+    "success": "[class*='apply-message'], span:has-text('successfully applied'), "
+               "div:has-text('You have successfully applied')",
+}
+NAUKRI_QUOTA_RE = re.compile(r"daily quota has (been )?expired|reached (your|the) daily (apply )?limit", re.I)
+NAUKRI_MAX_QUESTIONS = 15
+
+
+NAUKRI_APPLIED_RE = re.compile(r'applied to\s*["\u201c]|successfully applied|you have applied', re.I)
+
+
+def _naukri_confirmed(page, wait_s: float = 8.0) -> bool:
+    """Naukri confirms by redirecting to /myapply/ ('Applied to "<title>"') or an inline message."""
+    deadline = time.time() + wait_s
+    while time.time() < deadline:
+        try:
+            if "/myapply/" in page.url or "saveApply" in page.url:
+                return True
+            if _visible(page, NAUKRI_SEL["success"]) or _visible(page, NAUKRI_SEL["applied"]):
+                return True
+            if NAUKRI_APPLIED_RE.search(page.inner_text("body")[:4000]):
+                return True
+        except Exception:
+            pass
+        time.sleep(1)
+    return False
+
+
+def _visible(page, sel):
+    try:
+        el = page.query_selector(sel)
+        return el if el and el.is_visible() else None
+    except Exception:
+        return None
+
+
+def _naukri_page_state(page) -> str:
+    """'quota' | 'login' | 'blocked' | ''. Checked after navigation and after clicking Apply."""
+    try:
+        text = page.inner_text("body")[:20000]
+    except Exception:
+        text = ""
+    # Akamai bot wall (seen with headless browsers): stop Naukri for this run.
+    if "Access Denied" in text[:300] and "errors.edgesuite.net" in text:
+        return "blocked"
+    if NAUKRI_QUOTA_RE.search(text):
+        return "quota"
+    if "nlogin" in (page.url or "") or _visible(page, NAUKRI_SEL["login_wall"]):
+        return "login"
+    return ""
+
+
+def _naukri_answer_drawer(page, job: dict, strict: bool) -> dict | None:
+    """Answer chatbot questions one by one. Returns a failure dict, or None when the drawer closed.
+
+    strict (review mode): Naukri sends each answer immediately, so there is no review step before
+    submitting. Instead we refuse to send any answer that is not from the user's bank/profile.
+    """
+    last_q = None
+    for _ in range(NAUKRI_MAX_QUESTIONS):
+        time.sleep(random.uniform(1.2, 2.0))
+        if not _visible(page, NAUKRI_SEL["drawer"]):
+            return None
+        msgs = page.query_selector_all(NAUKRI_SEL["bot_msg"])
+        question = (msgs[-1].inner_text().strip() if msgs else "")
+        if not question:
+            continue
+        if question == last_q:
+            return {"error": f"Naukri did not accept the answer to: {question[:120]}"}
+        last_q = question
+
+        options, kind, els = [], "text", []
+        for k in ("radio", "chip", "checkbox"):
+            els = [e for e in page.query_selector_all(NAUKRI_SEL[k]) if e.is_visible()]
+            if els:
+                kind, options = k, [e.inner_text().strip() for e in els]
+                break
+
+        answer, source = _resolve_answer(question, job, options or None)
+        _record(job, question, answer, source)
+        if not answer or (strict and source in ("ai", "missing")):
+            return {"error": f"Needs your answer (add it to your answer bank): {question[:120]}"}
+
+        if kind == "text":
+            box = _visible(page, NAUKRI_SEL["text"])
+            if not box:
+                return {"error": f"No input for question: {question[:120]}"}
+            box.click()
+            page.keyboard.type(answer[:500], delay=random.randint(30, 70))
+        else:
+            els[options.index(answer)].click()
+        time.sleep(random.uniform(0.4, 0.9))
+        send = _visible(page, NAUKRI_SEL["send"])
+        if send:
+            send.click()
+    return {"error": "Too many chatbot questions"}
+
+
+_SALARY_RANGE_RE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(?:-|to|–)\s*(\d+(?:\.\d+)?)\s*(lacs?|lakhs?|lpa|l\b|cr|crores?)", re.I)
+
+
+def parse_salary_max_inr(text: str) -> int | None:
+    """Top of an Indian salary range in rupees/year, e.g. '8-18 Lacs PA' -> 1_800_000.
+    Returns None when no range is stated."""
+    m = _SALARY_RANGE_RE.search(text or "")
+    if not m:
+        return None
+    top = float(m.group(2))
+    unit = m.group(3).lower()
+    return int(top * (10_000_000 if unit.startswith("cr") else 100_000))
+
+
+def _naukri_apply(page, job: dict, strict: bool) -> dict:
+    """Apply to one Naukri job on the browser thread. Status 'applied' only on a visible confirmation."""
+    url = job.get("apply_url") or job.get("post_url", "")
+    if "naukri.com" not in url:
+        return {"status": "failed", "method": "naukri_apply", "error": "Not a Naukri URL"}
+    job["_filled"] = []
+    # Failures are retryable (needs answer, quota, login, page change) unless the job
+    # applies on the company site; retryable ones are not logged so the job stays queued.
+    fail = lambda err, **kw: {"status": "failed", "method": "naukri_apply",
+                              "filled": job["_filled"], "error": err,
+                              "retry": kw.pop("retry", kw.get("reason") != "external"), **kw}
+    try:
+        page.goto(url, timeout=30000, wait_until="domcontentloaded")
+        time.sleep(random.uniform(2.5, 4.5))
+        page.mouse.wheel(0, random.randint(300, 700))  # read the JD a little, like a person
+        time.sleep(random.uniform(1.5, 3))
+
+        state = _naukri_page_state(page)
+        if state:
+            return fail({"quota": "Naukri daily apply quota reached",
+                         "blocked": "Naukri blocked the browser (Access Denied); use the visible app browser"}
+                        .get(state, "Not logged in to Naukri: log in once in the app browser"), reason=state)
+        if _visible(page, NAUKRI_SEL["applied"]):
+            return {"status": "skipped", "method": "naukri_apply", "error": "Already applied on Naukri"}
+        if _visible(page, NAUKRI_SEL["company_site"]):
+            return fail("Apply is on the company site", reason="external")
+        btn = _visible(page, NAUKRI_SEL["apply"])
+        if not btn:
+            return fail("No Apply button found")
+
+        btn.click()
+        time.sleep(random.uniform(2.5, 4))
+        state = _naukri_page_state(page)
+        if state:
+            return fail({"quota": "Naukri daily apply quota reached",
+                         "blocked": "Naukri blocked the browser (Access Denied)"}
+                        .get(state, "Not logged in to Naukri"), reason=state)
+
+        if _visible(page, NAUKRI_SEL["drawer"]):
+            err = _naukri_answer_drawer(page, job, strict)
+            if err:
+                close = _visible(page, NAUKRI_SEL["close"])
+                if close:
+                    close.click()
+                return fail(err["error"])
+            time.sleep(random.uniform(2, 3))
+
+        if _naukri_confirmed(page):
+            return {"status": "applied", "method": "naukri_apply", "filled": job["_filled"]}
+        # Not retryable: the apply may have gone through, and retrying risks a duplicate.
+        return fail("Clicked Apply but Naukri showed no confirmation (check Naukri > Applied)",
+                    reason="unconfirmed", retry=False)
+    except Exception as e:
+        return fail(str(e)[:200])
 
 
 def _fill_form_fields(page, job_context: dict = None):
@@ -617,12 +801,54 @@ def _email_apply(conn, job: dict) -> dict:
         return {"status": "failed", "method": "email", "error": str(e)[:200]}
 
 
+# Emails pre-written in batches (one AI call for several jobs), keyed by (user, url).
+_email_cache: dict = {}
+_email_cache_lock = threading.Lock()
+
+
+def _email_key(job: dict):
+    from db import current_user_id
+    return (current_user_id.get(), job.get("post_url") or job.get("apply_url") or "")
+
+
+def _email_post_data(job: dict) -> dict:
+    return {
+        "content": job.get("content", ""), "role": job.get("role") or "the role",
+        "company": job.get("company", "your company"), "location": job.get("location", ""),
+        "experience": job.get("experience", ""), "is_hiring": True,
+        "domain_relevance": job.get("domain_relevance", ""), "author_name": "",
+        "post_url": job.get("post_url", ""),
+    }
+
+
+def prefetch_emails(jobs: list[dict], llm=None) -> int:
+    """Write emails for several jobs in one AI call and cache them. Returns how many."""
+    todo = [j for j in jobs if len(j.get("content") or "") > 50]
+    with _email_cache_lock:
+        todo = [j for j in todo if _email_key(j) not in _email_cache]
+    if len(todo) < 2:
+        return 0
+    from services.email_service import generate_emails_batch
+    results = generate_emails_batch([_email_post_data(j) for j in todo], llm=llm)
+    n = 0
+    with _email_cache_lock:
+        for job, r in zip(todo, results):
+            if r.get("subject") and len(r.get("body") or "") > 50:
+                _email_cache[_email_key(job)] = (r["subject"], r["body"])
+                n += 1
+    return n
+
+
 def _generate_personalized_email(job: dict) -> tuple[str, str]:
     """Generate a personalized email using Gemini, fall back to template.
     Returns (subject, body) tuple.
     """
     role = job.get("role") or "the role"
     company = job.get("company", "your company")
+    with _email_cache_lock:
+        cached = _email_cache.pop(_email_key(job), None)
+    if cached:
+        return cached
 
     # Try Gemini personalization using the full post content
     try:
@@ -748,15 +974,28 @@ def _get_apply_tier(smart_score: float) -> dict:
     return None  # Below all thresholds = skip
 
 
+ALL_CHANNELS = ("linkedin", "naukri", "email", "redirect")
+
+
 class AutoApplyEngine:
     """Orchestrates automated job applications across platforms.
     Uses score-gated tiers to invest more effort in better matches."""
 
-    def __init__(self, conn, page=None):
+    def __init__(self, conn, page=None, may_use_browser=None, channels=None):
         self.conn = conn
-        self.page = page  # Playwright page for LinkedIn Easy Apply
+        # Which apply methods may run: subset of {"linkedin", "naukri", "email", "redirect"}.
+        # None = all (manual runs). Disabled channels keep the job queued ("hold").
+        self.channels = set(channels) if channels is not None else None
+        self.page = page  # Playwright page for LinkedIn Easy Apply / Naukri
+        # Whether this user may drive the shared browser (re-read each job via _refresh_page).
+        self._may_use_browser = (page is not None) if may_use_browser is None else may_use_browser
         self._applied_urls = get_applied_urls(conn)
         self._platform_counts = {}
+        self._naukri_blocked = ""  # set to 'quota'/'login' to stop Naukri attempts for this run
+        self._page_key = "page"   # which browser tab this engine drives ('naukri_page' for the Naukri lane)
+        self._lane = ""           # label shown in the log when lanes run in parallel
+        self._shared = None       # {"applied": n, "lock": Lock} shared between lanes
+        self._naukri_verdicts = {}  # url -> reader verdict (kind, apply, fit, reason, jd)
 
     def should_apply(self, job: dict) -> tuple[bool, str]:
         """Pre-check: dedup, fitness, quota, smart_score, and liveness."""
@@ -784,6 +1023,27 @@ class AutoApplyEngine:
                 ex = " ".join(ex.replace("-", " ").replace("_", " ").split())
                 if ex and f" {ex} " in norm:
                     return False, "excluded-company"
+
+        # Roles the user wants found but never auto-applied to (e.g. Data Analyst):
+        # skip unless the title also matches one of their other target roles.
+        from user_settings import get_career_profile as _gcp
+        _cp = _gcp()
+        title = (job.get("role") or job.get("title") or "").lower()
+        no_apply = [r.lower() for r in (_cp.get("no_apply_roles") or []) if r]
+        if title and no_apply and any(r in title for r in no_apply):
+            others = [r.lower() for r in (_cp.get("target_roles") or []) if r and r.lower() not in no_apply]
+            if not any(r in title for r in others):
+                return False, "search-only-role"
+
+        # Salary floor: skip jobs whose stated top of range is below the user's minimum.
+        # Jobs with no stated salary are allowed (most Naukri cards hide it).
+        from user_settings import get_career_profile
+        min_salary = get_career_profile().get("min_salary") or 0
+        if min_salary:
+            text = " ".join(str(job.get(k) or "") for k in ("content", "full_content", "desc"))
+            top = parse_salary_max_inr(text)
+            if top is not None and top < min_salary:
+                return False, f"below-min-salary:{top / 100000:.0f}L"
 
         # Smart score gate: skip jobs below minimum threshold
         smart_score = job.get("smart_score")
@@ -824,11 +1084,28 @@ class AutoApplyEngine:
         url = job.get("apply_url") or job.get("post_url", "")
         email = job.get("email", "")
 
+        allow = (lambda c: self.channels is None or c in self.channels)
+        if "linkedin.com/jobs" in url and not allow("linkedin"):
+            return "hold"
         if "linkedin.com/jobs" in url and self.page:
             count = self._platform_counts.get("linkedin_easy_apply", 0)
             if count < PLATFORM_BUDGETS.get("linkedin_easy_apply", 120):
                 return "linkedin_easy_apply"
 
+        if "naukri.com" in url and not allow("naukri"):
+            return "hold"
+        if "naukri.com" in url:
+            # Never fall through to email/redirect for Naukri: that would mark the job done.
+            if not self.page or self._naukri_blocked:
+                return "hold"
+            if self._platform_counts.get("naukri_apply", 0) >= PLATFORM_BUDGETS.get("naukri", 30):
+                return "hold"
+            return "naukri_apply"
+
+        if email and not allow("email"):
+            return "hold"
+        if not email and not allow("redirect"):
+            return "hold"
         if email:
             count = self._platform_counts.get("email_apply", 0)
             if count < PLATFORM_BUDGETS.get("email_apply", 180):
@@ -891,6 +1168,39 @@ class AutoApplyEngine:
             result["error"] = "Skipped in review" if _review_decision["decision"] else "Review timed out"
         return result
 
+    def _naukri_apply(self, job: dict) -> dict:
+        """Naukri Apply + chatbot on the browser thread. In review mode only bank/profile answers are sent."""
+        from services.browser_service import _run_on_browser_thread
+        from worker_ctx import current_uid, run_with_user
+        from browser_guard import browser_allowed, BROWSER_OWNER_ONLY_MESSAGE
+
+        if not browser_allowed():
+            return {"status": "failed", "method": "naukri_apply", "error": BROWSER_OWNER_ONLY_MESSAGE}
+        url = job.get("apply_url") or job.get("post_url", "")
+        v = getattr(self, "_naukri_verdicts", {}).get(url)
+        if v:
+            if v.get("kind") == "external":
+                return {"status": "failed", "method": "naukri_apply", "filled": [], "retry": False,
+                        "reason": "external", "error": "Apply is on the company site"}
+            if v.get("kind") == "applied":
+                return {"status": "skipped", "method": "naukri_apply", "error": "Already applied on Naukri"}
+            if not v.get("apply"):
+                return {"status": "skipped", "method": "naukri_apply", "reason": "not_fit",
+                        "error": f"Reader skipped (fit {v.get('fit')}/10): {v.get('reason')}"}
+            if v.get("jd"):
+                # Chatbot answers see the real description, not just the search card.
+                job["content"] = f"{job.get('content') or ''}\n{v['jd']}"[:6000]
+        with _apply_lock:
+            strict = bool(auto_apply_state["review"])
+        uid = current_uid()
+        result = _run_on_browser_thread(run_with_user(uid, _naukri_apply, self.page, job, strict), timeout=300)
+        if result.get("reason") in ("quota", "login", "blocked"):
+            self._naukri_blocked = result["reason"]
+            _emit({"type": "info", "message": f"Stopping Naukri applies for this run: {result['error']}"})
+        if result["status"] == "applied":
+            self._remember_answers(job, result.get("filled", []))
+        return result
+
     def _remember_answers(self, job: dict, filled: list):
         """Answers on an application the user approved become their answers for next time."""
         try:
@@ -898,6 +1208,16 @@ class AutoApplyEngine:
             remember(self.conn, [f for f in filled if f.get("answer")], company=job.get("company", ""))
         except Exception:
             pass
+
+    def _refresh_page(self):
+        """Re-read the shared browser page each job (it may connect/disconnect mid-run)."""
+        if not self._may_use_browser:
+            return
+        try:
+            from services.browser_service import browser_state
+            self.page = browser_state.get(self._page_key)
+        except Exception:
+            self.page = None
 
     def apply_one(self, job: dict) -> dict:
         """Apply to a single job with effort scaled by smart_score tier."""
@@ -920,7 +1240,7 @@ class AutoApplyEngine:
 
         _emit({
             "type": "info",
-            "message": f"[{tier_label}] Applying to {job.get('role', '?')[:25]} at {job.get('company', '?')[:20]} "
+            "message": f"{'[' + self._lane + '] ' if getattr(self, '_lane', '') else ''}[{tier_label}] Applying to {job.get('role', '?')[:25]} at {job.get('company', '?')[:20]} "
                        f"(score: {smart_score or '?'}, method: {method})",
         })
 
@@ -932,6 +1252,8 @@ class AutoApplyEngine:
 
         if method == "linkedin_easy_apply":
             result = self._easy_apply(job)
+        elif method == "naukri_apply":
+            result = self._naukri_apply(job)
         elif method == "email_apply":
             result = _email_apply(self.conn, job)
         else:
@@ -939,6 +1261,30 @@ class AutoApplyEngine:
 
         result["tier"] = tier_label
         result["smart_score"] = smart_score
+
+        if result.get("retry"):
+            # Keep the job in the queue: don't write an applications row.
+            self._applied_urls.add(url)  # but don't retry it again in this run
+            with _apply_lock:
+                auto_apply_state["progress"]["skipped"] += 1
+            _emit({"type": "needs_attention", "job": job.get("role", "")[:30],
+                   "company": job.get("company", "")[:25], "method": result["method"],
+                   "error": result.get("error", ""), "reason": result.get("reason", "")})
+            time.sleep(random.uniform(*RATE_LIMITS.get(method, RATE_LIMITS["default"])))
+            return result
+
+        if result.get("reason") == "external":
+            # Company-site apply: put it in the pipeline so the user can finish it by hand.
+            try:
+                from services.saved_jobs import save_job
+                save_job(self.conn, {"title": job.get("role") or "", "company": job.get("company") or "",
+                                     "url": url, "location": job.get("location") or "", "platform": "naukri",
+                                     "fit": job.get("smart_score"),
+                                     "description": "Apply on company site (auto-apply could not submit)."})
+                result["error"] = (result.get("error") or "") + " - saved to your pipeline"
+                result["status"] = "skipped"  # not a failure: it's waiting for you in the pipeline
+            except Exception:
+                pass
 
         # Log the application
         log_application(
@@ -968,9 +1314,12 @@ class AutoApplyEngine:
         except Exception:
             pass  # CSV backup is optional
 
-        # Update counters
+        # Update counters (reader decisions made without touching the site don't use budget)
         self._applied_urls.add(url)
-        self._platform_counts[method] = self._platform_counts.get(method, 0) + 1
+        decided_offline = result.get("reason") == "not_fit" or (
+            method == "naukri_apply" and url in getattr(self, "_naukri_verdicts", {}) and result.get("reason") == "external")
+        if not decided_offline:
+            self._platform_counts[method] = self._platform_counts.get(method, 0) + 1
 
         with _apply_lock:
             p = auto_apply_state["progress"]
@@ -992,7 +1341,9 @@ class AutoApplyEngine:
         })
 
         # Rate limiting — premium tier gets longer delays (more human-like)
-        if tier_label == "PREMIUM":
+        if decided_offline:
+            pass  # no request was made to the job site for this one
+        elif tier_label == "PREMIUM":
             time.sleep(random.uniform(60, 150))
         else:
             limits = RATE_LIMITS.get(method, RATE_LIMITS["default"])
@@ -1000,8 +1351,9 @@ class AutoApplyEngine:
 
         return result
 
-    def run(self, max_applications: int = 500, on_complete=None):
-        """Run the auto-apply cycle. Processes jobs until quota or max reached."""
+    def run(self, max_applications: int = 500, on_complete=None, jobs=None):
+        """Run the auto-apply cycle. Naukri runs in its own browser tab, in parallel with
+        LinkedIn/email, when the browser is available. Stops at quota or max reached."""
         with _apply_lock:
             auto_apply_state["running"] = True
             auto_apply_state["status"] = "running"
@@ -1013,33 +1365,21 @@ class AutoApplyEngine:
 
         _stop_flag.clear()
         _emit({"type": "info", "message": f"Starting auto-apply cycle (target: {max_applications})"})
+        self._shared = {"applied": 0, "lock": threading.Lock()}
 
         try:
-            jobs = get_unapplied_jobs(self.conn, limit=max_applications * 2)
+            if jobs is None:
+                jobs = get_unapplied_jobs(self.conn, limit=max_applications * 2)
             _emit({"type": "info", "message": f"Found {len(jobs)} unapplied jobs in queue"})
 
-            applied_count = 0
-            for job in jobs:
-                if _stop_flag.is_set():
-                    _emit({"type": "info", "message": "Auto-apply stopped by user"})
-                    break
-
-                if applied_count >= max_applications:
-                    _emit({"type": "info", "message": f"Reached target of {max_applications} applications"})
-                    break
-
-                if quota_remaining(self.conn) <= 0:
-                    _emit({"type": "info", "message": "Daily quota exhausted"})
-                    break
-
-                should, reason = self.should_apply(job)
-                if not should:
-                    continue
-
-                result = self.apply_one(job)
-                if result["status"] == "applied":
-                    applied_count += 1
-
+            lane = self._start_naukri_lane(jobs, max_applications)
+            if lane:
+                jobs = [j for j in jobs if "naukri.com" not in (j.get("post_url") or j.get("apply_url") or "")]
+                if not jobs:
+                    _emit({"type": "info", "message": "No LinkedIn/email jobs queued; Naukri lane only."})
+            self._loop(jobs, max_applications)
+            if lane:
+                lane.join()
         except Exception as e:
             _emit({"type": "error", "message": f"Auto-apply error: {str(e)[:300]}"})
             with _apply_lock:
@@ -1055,6 +1395,158 @@ class AutoApplyEngine:
 
             if on_complete:
                 on_complete(auto_apply_state["progress"])
+
+    def _start_naukri_lane(self, jobs: list, max_applications: int):
+        """Start a parallel Naukri worker in a second browser tab. Returns the thread or None."""
+        naukri_jobs = [j for j in jobs if "naukri.com" in (j.get("post_url") or j.get("apply_url") or "")]
+        if not naukri_jobs or not self._may_use_browser or not self.page:
+            return None
+        if self.channels is not None and "naukri" not in self.channels:
+            return None
+        others = self.channels is None or bool(self.channels - {"naukri"})
+        if not others or len(naukri_jobs) == len(jobs):
+            return None  # nothing to run alongside: single lane is enough
+        from services.browser_service import _run_on_browser_thread, get_lane_page
+        from worker_ctx import current_uid, run_with_user
+        try:
+            npage = _run_on_browser_thread(get_lane_page, "naukri_page", timeout=60)
+        except Exception:
+            npage = None
+        if not npage:
+            return None
+        shared = self._shared
+        uid = current_uid()
+
+        def _lane():
+            conn = init_db()
+            try:
+                eng = AutoApplyEngine(conn, page=npage, may_use_browser=True, channels={"naukri"})
+                eng._page_key, eng._lane, eng._shared = "naukri_page", "Naukri", shared
+                eng._loop(naukri_jobs, max_applications)
+            except Exception as e:
+                _emit({"type": "error", "message": f"[Naukri] lane error: {str(e)[:200]}"})
+            finally:
+                conn.close()
+
+        self.channels = (self.channels or set(ALL_CHANNELS)) - {"naukri"}
+        _emit({"type": "info", "message": f"Running Naukri ({len(naukri_jobs)} jobs) in a separate tab alongside LinkedIn/email."})
+        t = threading.Thread(target=run_with_user(uid, _lane), daemon=True, name="naukri-lane")
+        t.start()
+        return t
+
+    def _reached(self, max_applications: int) -> bool:
+        if self._shared is None:
+            return False
+        with self._shared["lock"]:
+            return self._shared["applied"] >= max_applications
+
+    def _naukri_read_ahead(self, upcoming: list, size: int = None):
+        """Reader agent: open the next few Naukri jobs, read their descriptions, then judge
+        them all in one AI call. Verdicts are used by _naukri_apply."""
+        from services import naukri_reader as nr
+        from services.browser_service import _run_on_browser_thread
+        from worker_ctx import current_uid, run_with_user
+        size = size or nr.READ_AHEAD
+        if not self.page or self._naukri_blocked:
+            return
+        batch = []
+        for j in upcoming:
+            if len(batch) >= size:
+                break
+            url = j.get("apply_url") or j.get("post_url") or ""
+            if "naukri.com" not in url or url in self._naukri_verdicts:
+                continue
+            try:
+                if self.should_apply(j)[0]:
+                    batch.append(j)
+            except Exception:
+                continue
+        if not batch:
+            return
+        tag = f"[{self._lane}] " if self._lane else ""
+        uid = current_uid()
+        readable = []
+        for j in batch:
+            if _stop_flag.is_set():
+                return
+            url = j.get("apply_url") or j.get("post_url") or ""
+            r = _run_on_browser_thread(run_with_user(uid, nr.read_job, self.page, j), timeout=120)
+            if r.get("state"):
+                self._naukri_blocked = r["state"]
+                _emit({"type": "info", "message": f"{tag}Naukri reader stopped: {r['state']}"})
+                return
+            self._naukri_verdicts[url] = {"kind": r.get("kind"), "jd": r.get("jd", "")}
+            if r.get("kind") == "direct":
+                readable.append({"job": j, "jd": r.get("jd", ""), "url": url})
+        if readable:
+            for it, v in zip(readable, nr.judge_jobs(readable)):
+                self._naukri_verdicts[it["url"]].update(v)
+        ok = sum(1 for it in readable if self._naukri_verdicts[it["url"]].get("apply"))
+        _emit({"type": "info", "message": f"{tag}Naukri reader: read {len(batch)} jobs — {len(readable)} apply on Naukri, "
+                                          f"{ok} fit you, {len(batch) - len(readable)} company-site/other"})
+
+    def _prefetch_email_batch(self, upcoming: list, size: int):
+        """Before the first email job, write the next `size` emails in one AI call."""
+        batch = []
+        for j in upcoming:
+            if len(batch) >= size:
+                break
+            try:
+                if self._determine_method(j) == "email_apply" and self.should_apply(j)[0]:
+                    batch.append(j)
+            except Exception:
+                continue
+        if len(batch) >= 2:
+            n = prefetch_emails(batch)
+            _emit({"type": "info", "message": f"Wrote {n} emails in one AI call"})
+
+    def _loop(self, jobs: list, max_applications: int):
+        tag = f"[{self._lane}] " if self._lane else ""
+        held = 0
+        from services.email_service import EMAIL_BATCH_SIZE
+        for i, job in enumerate(jobs):
+            if _stop_flag.is_set():
+                _emit({"type": "info", "message": f"{tag}Auto-apply stopped by user"})
+                break
+            if self._reached(max_applications):
+                _emit({"type": "info", "message": f"{tag}Reached target of {max_applications} applications"})
+                break
+            if quota_remaining(self.conn) <= 0:
+                _emit({"type": "info", "message": f"{tag}Daily quota exhausted"})
+                break
+
+            self._refresh_page()
+            should, reason = self.should_apply(job)
+            if not should:
+                if reason != "already-applied":
+                    _emit({"type": "skip", "job": (job.get("role") or "")[:30],
+                           "company": (job.get("company") or "")[:25], "reason": reason})
+                continue
+
+            method = self._determine_method(job)
+            if method == "hold":
+                held += 1
+                continue
+            if method == "naukri_apply":
+                url = job.get("apply_url") or job.get("post_url") or ""
+                if url not in self._naukri_verdicts:
+                    self._naukri_read_ahead(jobs[i:])
+            if method == "email_apply" and job.get("_personalize", True):
+                with _email_cache_lock:
+                    have = _email_key(job) in _email_cache
+                if not have:
+                    remaining = max(1, max_applications - self._shared["applied"]) if getattr(self, "_shared", None) else EMAIL_BATCH_SIZE
+                    self._prefetch_email_batch(jobs[i:], min(EMAIL_BATCH_SIZE, remaining))
+
+            result = self.apply_one(job)
+            if result["status"] == "applied" and self._shared is not None:
+                with self._shared["lock"]:
+                    self._shared["applied"] += 1
+
+        if held:
+            why = (f"Naukri {self._naukri_blocked}" if self._naukri_blocked
+                   else "browser not connected" if not self.page else "channel off or limit reached")
+            _emit({"type": "info", "message": f"{tag}{held} job(s) kept in the queue ({why}); they'll be tried next run."})
 
 
 def submit_review(decision: str) -> dict:
@@ -1083,11 +1575,12 @@ def start_auto_apply(max_applications: int = 500, user_id=None, review: bool = T
 
     # Only the legacy owner may drive the shared (owner-logged-in) browser;
     # everyone else gets email/redirect applies only.
-    page = browser_state.get("page") if browser_allowed() else None
+    may_browse = browser_allowed()
+    page = browser_state.get("page") if may_browse else None
 
     def _auto_apply_thread():
         conn = init_db()  # resolves the triggering user's DB (context set below)
-        engine = AutoApplyEngine(conn, page=page)
+        engine = AutoApplyEngine(conn, page=page, may_use_browser=may_browse)
         try:
             engine.run(max_applications)
         finally:
@@ -1098,7 +1591,11 @@ def start_auto_apply(max_applications: int = 500, user_id=None, review: bool = T
         daemon=True,
     )
     t.start()
-    return {"status": "started", "target": max_applications}
+    out = {"status": "started", "target": max_applications}
+    if may_browse and page is None:
+        out["warning"] = ("Browser not connected: LinkedIn and Naukri jobs will be kept in the queue "
+                          "until you connect it. Email applies will still run.")
+    return out
 
 
 def stop_auto_apply():

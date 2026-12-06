@@ -39,6 +39,20 @@ def _nvidia_model() -> str:
         return NVIDIA_MODEL
 
 
+def _cli_engine() -> str:
+    """Coding-agent CLI chosen in Settings → AI engine ("" = use the API chain)."""
+    try:
+        from services.agent_connectors import active_ai_engine
+        return active_ai_engine()
+    except Exception:
+        return ""
+
+
+def _call_cli(engine: str, prompt: str, system_prompt: str = "") -> str:
+    from services.agent_connectors import call_engine
+    return call_engine(engine, prompt, system_prompt=system_prompt)
+
+
 def call_nvidia(prompt: str, system_prompt: str = "", max_tokens: int = 1000, temperature: float = 0.5, model: str | None = None) -> str:
     """Direct call to NVIDIA NIM API."""
     api_key = _key("nvidia")
@@ -83,7 +97,13 @@ def call_nvidia(prompt: str, system_prompt: str = "", max_tokens: int = 1000, te
 
 
 def call_cloud_llm(prompt: str, system_prompt: str = "", max_tokens: int = 1000, temperature: float = 0.5) -> str:
-    """Call cloud LLM: NVIDIA primary, fallback to Gemini."""
+    """Call cloud LLM: NVIDIA primary, fallback to Gemini.
+
+    If the user picked a coding-agent CLI as their AI engine, that CLI does the
+    work instead and no AI API is called (no fallback to the APIs)."""
+    engine = _cli_engine()
+    if engine:
+        return _call_cli(engine, prompt, system_prompt)
     nvidia_key = _key("nvidia")
     gemini_key = _key("gemini")
 
@@ -170,6 +190,13 @@ class LLMClient:
 
     def call_nvidia(self, prompt: str, max_tokens: int = 800, temperature: float = 0, system_prompt: str = "") -> str:
         """Call NVIDIA NIM API."""
+        engine = _cli_engine()
+        if engine:
+            try:
+                return _call_cli(engine, prompt, system_prompt)
+            except Exception as e:
+                console.print(f"  [yellow]{engine} CLI failed: {e}[/]")
+                return ""
         try:
             res = call_nvidia(prompt, system_prompt=system_prompt, max_tokens=max_tokens, temperature=temperature)
             self._nvidia_ok = True
@@ -182,6 +209,13 @@ class LLMClient:
 
     def call_gemini(self, prompt: str, max_tokens: int = 150, temperature: float = 0) -> str:
         """Call Gemini and return raw text response. Empty string on failure."""
+        engine = _cli_engine()
+        if engine:
+            try:
+                return _call_cli(engine, prompt)
+            except Exception as e:
+                console.print(f"  [yellow]{engine} CLI failed: {e}[/]")
+                return ""
         client = self._get_gemini_client()
         if not client:
             self._gemini_ok = False
@@ -206,6 +240,14 @@ class LLMClient:
         result = self.call_ollama(prompt, max_tokens, temperature)
         if result:
             return result
+
+        engine = _cli_engine()
+        if engine:  # user chose a coding-agent CLI: never fall through to the APIs
+            try:
+                return _call_cli(engine, prompt)
+            except Exception as e:
+                console.print(f"  [yellow]{engine} CLI failed: {e}[/]")
+                return ""
 
         nvidia_key = _key("nvidia")
         if nvidia_key and self._nvidia_ok is not False:

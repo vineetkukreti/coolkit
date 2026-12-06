@@ -63,9 +63,14 @@ EVIL = 'hi"; rm -rf / ; echo $(whoami) `id` && {prompt}'
 
 def test_claude_and_codex_commands_keep_prompt_as_one_arg():
     w = _which({"claude", "codex"})
-    assert ac.build_runner_command("claude", EVIL, which=w) == [
-        "/usr/bin/claude", "-p", EVIL, "--output-format", "json"]
-    assert ac.build_runner_command("codex", EVIL, which=w) == ["/usr/bin/codex", "exec", EVIL]
+    cmd = ac.build_runner_command("claude", EVIL, which=w)
+    assert cmd[:3] == ["/usr/bin/claude", "-p", EVIL] and cmd.count(EVIL) == 1
+    # Lean mode: no MCP/settings, tools off for plain text work.
+    assert "--strict-mcp-config" in cmd and cmd[cmd.index("--tools") + 1] == ""
+    web = ac.build_runner_command("claude", EVIL, which=w, web=True)
+    assert web[web.index("--tools") + 1] == "WebSearch,WebFetch" and "--allowedTools" in web
+    assert ac.build_runner_command("codex", EVIL, which=w) == ["/usr/bin/codex", "exec", "--skip-git-repo-check", EVIL]
+    assert ac.build_runner_command("codex", EVIL, which=w, web=True)[-2:] == ["--search", EVIL]
 
 
 def test_agy_template_substitutes_within_single_token():

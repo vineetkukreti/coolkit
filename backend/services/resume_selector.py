@@ -85,9 +85,18 @@ def select_resume(
     """
     # The variants above are the legacy owner's files in assets/. Any other user
     # gets "" → the sender falls back to THEIR uploaded resume (profile.resume_path).
-    from user_settings import is_legacy_owner
+    from user_settings import get_profile, is_legacy_owner
     if not is_legacy_owner():
         return ""
+    # A resume uploaded in Settings is the owner's current one; the assets/ variants
+    # below are older snapshots and only used when no upload exists.
+    uploaded = get_profile().get("resume_path") or ""
+    if uploaded:
+        p = Path(uploaded)
+        if not p.is_absolute():
+            p = Path(__file__).resolve().parents[2] / p
+        if p.is_file():
+            return str(p)
 
     text = f"{role} {content} {company}".lower()
 
@@ -120,7 +129,12 @@ def select_resume(
 
 
 def get_resume_for_job(job: dict) -> str:
-    """Convenience wrapper — pass a job dict from the DB."""
+    """Convenience wrapper — pass a job dict from the DB. If the user turned on
+    auto-tailoring, a resume built for this specific job wins."""
+    from services.resume_tailor import tailored_resume_for_job
+    tailored = tailored_resume_for_job(job)
+    if tailored:
+        return tailored
     return select_resume(
         role=job.get("role", ""),
         content=job.get("content", ""),
