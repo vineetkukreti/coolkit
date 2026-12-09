@@ -11,7 +11,7 @@
 DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$DIR"
 
-export BACKEND_PORT=${BACKEND_PORT:-8000}   # override: BACKEND_PORT=8100 ./run.sh --prod
+export BACKEND_PORT=${BACKEND_PORT:-8100}   # 8000 is taken by Coolify
 FRONTEND_PORT=${FRONTEND_PORT:-5173}
 VENV="$DIR/venv"
 LOG_DIR="$DIR/data/logs"

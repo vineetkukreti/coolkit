@@ -43,10 +43,10 @@ def _get_browser_geolocation() -> dict:
         return {"latitude": 12.97, "longitude": 77.59}
 
 
-def _browser_worker():
+def _browser_worker(cmd_q):
     """Dedicated thread that owns all Playwright objects."""
     while True:
-        cmd, args, result_q = _browser_cmd_q.get()
+        cmd, args, result_q = cmd_q.get()
         if cmd == "__stop_thread__":
             result_q.put(None)
             break
@@ -61,7 +61,7 @@ def _run_on_browser_thread(fn, *args, timeout=60):
     """Execute fn on the browser thread and return the result."""
     global _browser_thread
     if _browser_thread is None or not _browser_thread.is_alive():
-        _browser_thread = threading.Thread(target=_browser_worker, daemon=True)
+        _browser_thread = threading.Thread(target=_browser_worker, args=(_browser_cmd_q,), daemon=True)
         _browser_thread.start()
     rq = _queue.Queue()
     _browser_cmd_q.put((fn, args, rq))
@@ -72,6 +72,24 @@ def _run_on_browser_thread(fn, *args, timeout=60):
     if status == "error":
         raise result
     return result
+
+
+def _retire_browser_thread():
+    """Abandon a stuck browser thread without touching its Playwright objects.
+
+    Playwright's sync objects are bound to the thread that created them; using
+    them from another thread raises greenlet errors and leaves that thread's
+    event loop half-alive, so every later start fails with "Sync API inside the
+    asyncio loop". Instead, give the next command a fresh queue and thread.
+    """
+    global _browser_thread, _browser_cmd_q
+    _browser_cmd_q = _queue.Queue()
+    _browser_thread = None
+    for k in ("pw", "browser", "page"):
+        browser_state[k] = None
+    for k in [k for k in browser_state if k.endswith("_page")]:
+        browser_state[k] = None
+    browser_state.update(running=False, logged_in=False, status="stopped")
 
 
 # ───────────────────────────────────────────────
@@ -109,7 +127,18 @@ def _start_browser():
         except OSError:
             pass
     pw = sync_playwright().start()
+    try:
+        _launch_into_state(pw, profile_dir)
+    except BaseException:
+        # Don't leave an orphaned Playwright loop on the browser thread.
+        try:
+            pw.stop()
+        except Exception:
+            pass
+        raise
 
+
+def _launch_into_state(pw, profile_dir):
     # Randomize viewport slightly each session (real users have varied screens)
     vp_width = random.choice([1280, 1366, 1440, 1536, 1600])
     vp_height = random.choice([800, 900, 960, 1024])

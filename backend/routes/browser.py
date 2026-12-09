@@ -9,6 +9,7 @@ from browser_guard import browser_allowed, require_browser_owner
 from services.browser_service import (
     browser_state,
     _run_on_browser_thread,
+    _retire_browser_thread,
     _do_start_browser,
     _do_open_login,
     _do_check_login,
@@ -64,7 +65,7 @@ def stop_browser():
     try:
         _run_on_browser_thread(_do_stop_browser, timeout=10)
     except Exception:
-        _stop_browser()  # fallback: force-clean state
+        _retire_browser_thread()  # never touch Playwright objects off-thread
     return {"status": "stopped"}
 
 
