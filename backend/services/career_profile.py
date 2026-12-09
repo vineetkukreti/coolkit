@@ -84,15 +84,112 @@ def ai_configured() -> bool:
 AI_NOT_CONFIGURED_MESSAGE = "No AI model is set up. Add an AI key in Settings › AI models."
 
 
+# ─── Basic contact details ─────────────────────────────────────────────────
+# Saved to the user's profile (POST /api/settings/profile), not the career
+# profile. Exact tokens (email, phone, links) come from regex, which is more
+# reliable than an LLM; the AI fills name/title/location/education.
+
+PROFILE_FIELDS = ("name", "email", "phone", "linkedin", "github", "website", "location",
+                  "current_title", "employer", "experience_years", "education")
+
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_PHONE_RE = re.compile(r"(?<![\w])(\+?\d[\d\s().-]{7,}\d)(?![\w])")
+_LINKEDIN_RE = re.compile(r"(?:https?://)?(?:[a-z]{2,3}\.)?linkedin\.com/in/[A-Za-z0-9_%-]+/?", re.I)
+_GITHUB_RE = re.compile(r"(?:https?://)?github\.com/[A-Za-z0-9-]+/?(?![\w/])", re.I)
+_URL_RE = re.compile(r"(?:https?://|www\.)[^\s|,;()<>]+", re.I)
+
+
+def _https(url: str) -> str:
+    url = url.strip().rstrip("/.,")
+    return url if url.lower().startswith("http") else "https://" + url
+
+
+def extract_contact(text: str) -> dict:
+    """Regex pass for contact details. Only returns fields it found."""
+    out: dict = {}
+    head = (text or "")[:4000]  # contact block is at the top of a resume
+    if m := _EMAIL_RE.search(head):
+        out["email"] = m.group(0).strip(".")
+    for m in _PHONE_RE.finditer(head):
+        digits = re.sub(r"\D", "", m.group(1))
+        if 10 <= len(digits) <= 15 and not re.fullmatch(r"(19|20)\d{2}\D*(19|20)\d{2}", m.group(1).strip()):
+            out["phone"] = re.sub(r"\s+", " ", m.group(1)).strip()
+            break
+    if m := _LINKEDIN_RE.search(head):
+        out["linkedin"] = _https(m.group(0))
+    if m := _GITHUB_RE.search(head):
+        out["github"] = _https(m.group(0))
+    for m in _URL_RE.finditer(head):
+        u = m.group(0).lower()
+        if not any(d in u for d in ("linkedin.com", "github.com", "@")):
+            out["website"] = _https(m.group(0))
+            break
+    if "website" not in out:
+        # bare personal domain, e.g. "jane.dev" or "janedoe.in", on the contact lines
+        for line in head.splitlines()[:8]:
+            for tok in re.split(r"[\s|,;•·]+", line):
+                if re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|in|dev|io|me|net|org|ai|co|xyz|app|site)", tok, re.I) \
+                        and "@" not in tok and not tok.lower().startswith(("linkedin", "github")):
+                    out["website"] = _https(tok)
+                    break
+            if "website" in out:
+                break
+    return out
+
+
+def _guess_name(text: str) -> str:
+    """First line that looks like a person's name (2-4 capitalised words, no digits)."""
+    skip = {"resume", "curriculum", "vitae", "cv", "profile", "summary"}
+    for line in (text or "").splitlines()[:5]:
+        line = line.strip()
+        words = line.split()
+        if 2 <= len(words) <= 4 and not re.search(r"[\d@/|:]", line) \
+                and all(w[:1].isupper() for w in words) and not skip & {w.lower() for w in words}:
+            return line.title() if line.isupper() else line
+    return ""
+
+
+def _clean_profile_suggestions(ai: dict | None, text: str, career: dict | None = None,
+                               employer: str = "") -> dict:
+    """Merge AI contact fields with the regex pass; regex wins for exact tokens."""
+    out: dict = {}
+    for k, v in (ai or {}).items():
+        if k not in PROFILE_FIELDS or v in (None, "", [], {}):
+            continue
+        if k == "experience_years":
+            try:
+                v = int(round(float(v)))
+            except (TypeError, ValueError):
+                continue
+            if not 0 <= v <= 60:
+                continue
+        elif isinstance(v, str):
+            v = v.strip()[:300]
+        else:
+            continue
+        out[k] = v
+    out.update(extract_contact(text))
+    if "name" not in out and (guess := _guess_name(text)):
+        out["name"] = guess
+    if employer and "employer" not in out:
+        out["employer"] = employer.strip()[:200]
+    years = (career or {}).get("years_experience")
+    if "experience_years" not in out and isinstance(years, (int, float)) and 0 <= years <= 60:
+        out["experience_years"] = int(round(years))
+    return out
+
+
 def _heuristic_result(text: str, **extra) -> dict | None:
     from services.resume_heuristics import extract_suggestions
     raw = extract_suggestions(text)
     clean, errors = us.validate_career_profile(raw)
-    if not clean:
+    contact = _clean_profile_suggestions(None, text, clean)
+    if not clean and not contact:
         return None
     return {"status": "ok", "method": "heuristic",
             "message": "Suggested from keywords in your resume (no AI). Review and edit, then save.",
-            "suggestions": clean, "dropped": errors, "latency_ms": 0, "saved": False, **extra}
+            "suggestions": clean, "profile_suggestions": contact,
+            "dropped": errors, "latency_ms": 0, "saved": False, **extra}
 
 
 _PROMPT = """You help a job seeker set up their job-search profile. Read the resume below and
@@ -112,11 +209,17 @@ Rules:
 - headline: one line, e.g. "HR Generalist with 6 years in retail".
 - summary: 2-3 sentences, factual.
 - current_employer: their current employer if stated, else "".
+- contact: details from the resume header, copied exactly; use "" when not present.
+  name = full name; current_title = their most recent job title; location = their own
+  city/country (not an employer's); education = highest degree and institution in one line,
+  e.g. "M.Tech, BITS Pilani".
 
 Reply ONLY with JSON, no markdown:
 {"target_roles": [], "skills": {}, "years_experience": null, "seniority": "", "domains": [],
  "domain_keywords": [], "locations": [], "languages": [], "headline": "", "summary": "",
- "current_employer": ""}
+ "current_employer": "",
+ "contact": {"name": "", "email": "", "phone": "", "linkedin": "", "github": "", "website": "",
+             "location": "", "current_title": "", "education": ""}}
 
 RESUME:
 """
@@ -160,7 +263,7 @@ def suggest_from_resume(resume_text: str | None = None, llm=None) -> dict:
 
     started = time.monotonic()
     try:
-        raw = llm(_PROMPT + text[:MAX_RESUME_CHARS], max_tokens=1200, temperature=0.2)
+        raw = llm(_PROMPT + text[:MAX_RESUME_CHARS], max_tokens=1600, temperature=0.2)
     except Exception as e:  # provider errors, invalid/expired keys
         msg = f"AI provider error: {str(e)[:200]}"
         res = _heuristic_result(text, ai_configured=True, notice=msg)
@@ -174,6 +277,7 @@ def suggest_from_resume(resume_text: str | None = None, llm=None) -> dict:
         return {"status": "error", "code": "ai_bad_response", "message": "Could not parse AI response. Try again."}
 
     employer = data.pop("current_employer", "") or ""
+    contact_ai = data.pop("contact", None)
     allowed = {k: v for k, v in data.items() if k in us.CAREER_FIELDS}
     clean, errors = us.validate_career_profile(allowed)
     # Drop invalid fields rather than failing the whole suggestion.
@@ -187,5 +291,8 @@ def suggest_from_resume(resume_text: str | None = None, llm=None) -> dict:
     except Exception:
         pass
     return {"status": "ok", "method": "llm", "message": "Review these suggestions, then save.",
-            "suggestions": clean, "dropped": errors, "latency_ms": latency_ms,
-            "saved": False}
+            "suggestions": clean,
+            "profile_suggestions": _clean_profile_suggestions(
+                contact_ai if isinstance(contact_ai, dict) else None, text, clean,
+                employer if isinstance(employer, str) else ""),
+            "dropped": errors, "latency_ms": latency_ms, "saved": False}

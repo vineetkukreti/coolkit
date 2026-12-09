@@ -14,6 +14,9 @@ from services.browser_service import (
     _do_open_login,
     _do_check_login,
     _do_stop_browser,
+    _do_open_site_login,
+    JOB_SITES,
+    job_site_status,
     _stop_browser,
 )
 
@@ -81,3 +84,25 @@ def browser_status():
         "running": browser_state["running"],
         "logged_in": browser_state["logged_in"],
     }
+
+
+@router.get("/api/browser/sites", dependencies=[Depends(require_browser_owner)])
+def job_sites():
+    """LinkedIn / Naukri login status, read from the browser profile's cookies."""
+    return {"status": "ok", "sites": job_site_status()}
+
+
+@router.post("/api/browser/sites/{site}/login", dependencies=[Depends(require_browser_owner)])
+def open_job_site_login(site: str):
+    """Open the site's login page in the app's browser window (starts it if needed)."""
+    if site not in JOB_SITES:
+        raise HTTPException(status_code=404, detail=f"Unknown site {site!r}")
+    try:
+        browser_state["status"] = "starting" if not browser_state["running"] else browser_state["status"]
+        _run_on_browser_thread(_do_open_site_login, site, timeout=90)
+        return {"status": "ok", "message": f"{JOB_SITES[site]['label']} login opened in the coolkit browser window."}
+    except Exception as e:
+        traceback.print_exc()
+        if not browser_state["running"]:
+            browser_state["status"] = "error"
+        raise HTTPException(status_code=500, detail=f"Could not open the login page: {str(e)[:200]}")

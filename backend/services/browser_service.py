@@ -281,3 +281,98 @@ def _do_check_login():
 def _do_stop_browser():
     """Runs on the browser thread."""
     _stop_browser()
+
+
+# ───────────────────────────────────────────────
+# Job-site logins (setup wizard): LinkedIn, Naukri
+# ───────────────────────────────────────────────
+# The user logs in by hand in the app's own browser window; the session lives in
+# the persistent profile, so it survives restarts. Status is read from the
+# sites' long-lived auth cookies, which never navigates a tab the user may be
+# typing into.
+
+PROFILE_DIR = Path("data/browser_profiles/main")
+
+JOB_SITES = {
+    "linkedin": {
+        "label": "LinkedIn",
+        "login_url": "https://www.linkedin.com/login",
+        "domain": "linkedin.com",
+        "auth_cookies": ("li_at",),
+    },
+    "naukri": {
+        "label": "Naukri",
+        "login_url": "https://www.naukri.com/nlogin/login",
+        "domain": "naukri.com",
+        "auth_cookies": ("nauk_rt", "nauk_at"),
+    },
+}
+
+
+def _logged_in_from_cookies(cookies) -> dict:
+    """cookies: iterable of (domain, name, expires_unix or None/-1/0 for session)."""
+    now = time.time()
+    out = {k: False for k in JOB_SITES}
+    for domain, name, expires in cookies:
+        for key, site in JOB_SITES.items():
+            if name in site["auth_cookies"] and (domain or "").lstrip(".").endswith(site["domain"]):
+                if expires in (None, -1, 0) or expires > now:
+                    out[key] = True
+    return out
+
+
+def _profile_cookie_rows() -> list:
+    """Read cookie names/expiry from the stopped browser's profile (values are not read)."""
+    import shutil
+    import sqlite3
+    import tempfile
+    db = PROFILE_DIR / "Default" / "Cookies"
+    if not db.exists():
+        db = PROFILE_DIR / "Default" / "Network" / "Cookies"
+    if not db.exists():
+        return []
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "Cookies"
+        shutil.copyfile(db, copy)  # the live file may be locked
+        con = sqlite3.connect(copy)
+        try:
+            rows = con.execute(
+                "SELECT host_key, name, expires_utc FROM cookies "
+                "WHERE host_key LIKE '%linkedin.com' OR host_key LIKE '%naukri.com'").fetchall()
+        finally:
+            con.close()
+    # Chrome stores microseconds since 1601-01-01; 0 = session cookie.
+    return [(h, n, (e / 1_000_000 - 11_644_473_600) if e else 0) for h, n, e in rows]
+
+
+def _do_site_status() -> dict:
+    """Runs on the browser thread."""
+    ctx = browser_state.get("browser")
+    rows = [(c.get("domain"), c.get("name"), c.get("expires")) for c in ctx.cookies()]
+    return _logged_in_from_cookies(rows)
+
+
+def job_site_status() -> dict:
+    """{site: {label, logged_in}} for LinkedIn and Naukri, without opening anything."""
+    try:
+        if browser_state.get("running") and browser_state.get("browser"):
+            status = _run_on_browser_thread(_do_site_status, timeout=15)
+        else:
+            status = _logged_in_from_cookies(_profile_cookie_rows())
+    except Exception:
+        status = {k: False for k in JOB_SITES}
+    if status.get("linkedin"):
+        browser_state["logged_in"] = True
+    return {k: {"label": JOB_SITES[k]["label"], "logged_in": bool(status.get(k))} for k in JOB_SITES}
+
+
+def _do_open_site_login(site: str):
+    """Runs on the browser thread: start the browser if needed and show the site's login page."""
+    if not browser_state.get("running"):
+        _start_browser()
+    page = get_lane_page("login_page") or browser_state["page"]
+    page.goto(JOB_SITES[site]["login_url"], timeout=30000)
+    try:
+        page.bring_to_front()
+    except Exception:
+        pass

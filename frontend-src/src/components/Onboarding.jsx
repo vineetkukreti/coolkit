@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Check, Upload, Loader2, FileText, Target, Mail, Compass, X, ChevronRight, Sparkles, CheckCircle2 } from 'lucide-react'
+import { Check, Upload, Loader2, FileText, Target, Mail, Compass, X, ChevronRight, Sparkles, CheckCircle2, Bot, PencilLine, Globe, ExternalLink } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useToast } from './Toast'
@@ -10,6 +10,7 @@ import {
   EMPTY_CAREER_PROFILE, SENIORITY, REMOTE_PREFS, CURRENCIES, INDUSTRY_SUGGESTIONS,
   normalizeCareerProfile, serializeCareerProfile,
 } from './settings/careerProfile'
+import { AIEnginePicker } from './settings/AIEngineCard'
 
 const dismissKey = (uid) => `coolkit_onboarding_dismissed_${uid ?? 'anon'}`
 
@@ -47,7 +48,9 @@ export function useOnboardingGate() {
 // ─── Progress ────────────────────────────────────────────────────────────────
 
 const STEPS = [
+  { label: 'AI', icon: Bot },
   { label: 'Resume', icon: FileText },
+  { label: 'Job sites', icon: Globe },
   { label: 'Targets', icon: Target },
   { label: 'Connect', icon: Mail },
   { label: 'First jobs', icon: Compass },
@@ -73,16 +76,96 @@ function Progress({ current }) {
   )
 }
 
-// ─── Step 1: Resume ──────────────────────────────────────────────────────────
+// ─── Step 1: Connect your AI ────────────────────────────────────────────────
 
-function StepResume({ onNext, onAutofill, onLeave }) {
+function StepAI({ onNext }) {
+  const [engine, setEngine] = useState(null)
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h2 className="text-xl font-semibold text-text-primary">Connect your AI</h2>
+        <p className="text-sm text-text-secondary mt-1">
+          coolkit uses an AI to read your resume, rank jobs and draft outreach. Pick a coding assistant installed on this
+          computer (it uses your existing login, no API key), or use AI APIs and add a key later in Settings.
+        </p>
+      </div>
+      <AIEnginePicker onChange={setEngine} showInstallHelp autoPick />
+      <div className="flex justify-end">
+        <button type="button" className={BTN_PRIMARY} onClick={onNext} disabled={engine === null}>
+          Continue <ChevronRight size={14} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ─── Basic details (filled from the resume, or by hand) ─────────────────────
+
+const DETAIL_FIELDS = [
+  { key: 'name', label: 'Full name', autoComplete: 'name' },
+  { key: 'email', label: 'Email', type: 'email', autoComplete: 'email' },
+  { key: 'phone', label: 'Phone', type: 'tel', autoComplete: 'tel' },
+  { key: 'location', label: 'Location', autoComplete: 'address-level2' },
+  { key: 'current_title', label: 'Current title', autoComplete: 'organization-title' },
+  { key: 'employer', label: 'Current employer', autoComplete: 'organization' },
+  { key: 'experience_years', label: 'Years of experience', type: 'number' },
+  { key: 'education', label: 'Highest education' },
+  { key: 'linkedin', label: 'LinkedIn URL', type: 'url' },
+  { key: 'github', label: 'GitHub URL', type: 'url' },
+  { key: 'website', label: 'Website', type: 'url', full: true },
+]
+const EMPTY_DETAILS = Object.fromEntries(DETAIL_FIELDS.map((f) => [f.key, '']))
+
+function DetailsForm({ details, setDetails }) {
+  const set = (k) => (v) => setDetails((d) => ({ ...d, [k]: v }))
+  const emailErr = details.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email) ? 'Enter a valid email' : null
+  return (
+    <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <legend className="text-sm font-medium text-text-primary mb-3">Your details</legend>
+      {DETAIL_FIELDS.map((f) => (
+        <div key={f.key} className={f.full ? 'sm:col-span-2' : ''}>
+          <TextField
+            label={f.label} type={f.type || 'text'} autoComplete={f.autoComplete}
+            min={f.type === 'number' ? 0 : undefined}
+            value={details[f.key] ?? ''} onChange={set(f.key)}
+            error={f.key === 'email' ? emailErr : null}
+          />
+        </div>
+      ))}
+    </fieldset>
+  )
+}
+
+// ─── Step 2: Resume ──────────────────────────────────────────────────────────
+
+function StepResume({ onNext, onBack, onAutofill, onLeave }) {
   const { toast } = useToast()
   const fileRef = useRef(null)
   const [status, setStatus] = useState(null)
   const [uploading, setUploading] = useState(false)
   const [autofill, setAutofill] = useState('idle') // idle | running | done | heuristic | unavailable | no_ai | unreadable | failed
+  const [details, setDetails] = useState(EMPTY_DETAILS)
+  const [showDetails, setShowDetails] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const savedDetails = useRef(EMPTY_DETAILS)
 
   useEffect(() => { api.getResumeStatus().then(setStatus).catch(() => setStatus({ exists: false })) }, [])
+  useEffect(() => {
+    api.getProfile().then((p) => {
+      const d = { ...EMPTY_DETAILS }
+      for (const k of Object.keys(d)) if (p?.[k]) d[k] = String(p[k])
+      savedDetails.current = d
+      setDetails((cur) => ({ ...d, ...Object.fromEntries(Object.entries(cur).filter(([, v]) => v)) }))
+      if (Object.values(d).some(Boolean)) setShowDetails(true)
+    }).catch(() => {})
+  }, [])
+
+  // Fill empty fields only; never overwrite what the user typed.
+  const mergeDetails = (found) => setDetails((cur) => {
+    const out = { ...cur }
+    for (const [k, v] of Object.entries(found || {})) if (k in out && !out[k] && v !== '' && v != null) out[k] = String(v)
+    return out
+  })
 
   async function onFile(file) {
     if (!file) return
@@ -92,6 +175,7 @@ function StepResume({ onNext, onAutofill, onLeave }) {
       const r = await api.uploadResume(file)
       setStatus({ exists: true, filename: r.filename || file.name })
       toast({ title: 'Resume uploaded', type: 'success' })
+      runAutofill()
     } catch (e) {
       toast({ title: 'Upload failed', description: e.message, type: 'error' })
     } finally { setUploading(false) }
@@ -102,20 +186,44 @@ function StepResume({ onNext, onAutofill, onLeave }) {
     try {
       const r = await api.careerProfileFromResume()
       if (r?.profile) onAutofill(normalizeCareerProfile(r.profile))
+      if (r?.profile_suggestions) mergeDetails(r.profile_suggestions)
+      setShowDetails(true)
       // method:"heuristic" = filled by keyword matching (no AI). Still useful, needs a closer look.
       setAutofill(r?.method === 'heuristic' ? 'heuristic' : 'done')
     } catch (e) {
       if (e.code === 'ai_not_configured') setAutofill('no_ai')
       else if (e.code === 'resume_unreadable' || e.code === 'resume_missing') setAutofill('unreadable')
       else setAutofill(e.status === 404 || e.status === 405 ? 'unavailable' : 'failed')
+      setShowDetails(true)
     }
+  }
+
+  const detailsValid = !details.email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email)
+
+  async function saveAndContinue() {
+    const changed = Object.fromEntries(Object.entries(details).filter(([k, v]) => v !== savedDetails.current[k]))
+    if (Object.keys(changed).length) {
+      if (!detailsValid) return
+      if ('experience_years' in changed) changed.experience_years = Number(changed.experience_years) || 0
+      setSaving(true)
+      try {
+        await api.saveProfile(changed)
+        savedDetails.current = { ...details }
+      } catch (e) {
+        toast({ title: 'Could not save your details', description: e.message, type: 'error' })
+        setSaving(false)
+        return
+      }
+      setSaving(false)
+    }
+    onNext()
   }
 
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h2 className="text-xl font-semibold text-text-primary">Start with your resume</h2>
-        <p className="text-sm text-text-secondary mt-1">We use it to apply for you and to write outreach in your voice.</p>
+        <h2 className="text-xl font-semibold text-text-primary">Add your resume</h2>
+        <p className="text-sm text-text-secondary mt-1">Upload it and the AI fills in your details and job targets. Or type your details in yourself.</p>
       </div>
 
       <div className="rounded-xl border border-dashed border-border bg-surface-2 p-6 text-center">
@@ -139,27 +247,34 @@ function StepResume({ onNext, onAutofill, onLeave }) {
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" className={BTN_SECONDARY} onClick={runAutofill} disabled={autofill === 'running' || autofill === 'done' || autofill === 'heuristic'}>
             {autofill === 'running' ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
-            {autofill === 'running' ? 'Reading your resume…' : 'Autofill my targets from resume'}
+            {autofill === 'running' ? 'Reading your resume…' : 'Read my resume again'}
           </button>
           <span role="status" className="text-xs text-text-secondary">
-            {autofill === 'done' && 'Done. Review the suggestions on the next step.'}
-            {autofill === 'heuristic' && 'Filled in from keywords in your resume. Please check the suggestions on the next step.'}
+            {autofill === 'running' && 'This can take up to a minute with a coding assistant.'}
+            {autofill === 'done' && 'Done. Check your details below; your job targets are on the next step.'}
+            {autofill === 'heuristic' && 'Filled in without AI, from patterns in your resume. Please check everything below.'}
             {autofill === 'unavailable' && 'Autofill isn\'t available yet. You can fill targets in by hand.'}
-            {autofill === 'no_ai' && <>Autofill needs an AI key. <Link to="/settings?section=ai" onClick={onLeave} className="underline underline-offset-2 text-text-primary">Add one in Settings</Link>, or fill targets in by hand.</>}
+            {autofill === 'no_ai' && <>Reading the resume needs an AI. Go back a step to pick one, or <Link to="/settings?section=ai" onClick={onLeave} className="underline underline-offset-2 text-text-primary">add a key in Settings</Link>. You can fill your details in by hand.</>}
             {autofill === 'unreadable' && <>We couldn't read text from this PDF (it may be a scanned image). Try a text-based PDF, or fill targets in by hand. <Link to="/settings?section=profile" onClick={onLeave} className="underline underline-offset-2 text-text-primary">Manage resume in Settings</Link></>}
             {autofill === 'failed' && 'Couldn\'t read the resume. You can fill targets in by hand.'}
           </span>
         </div>
       )}
 
-      <div className="flex justify-end items-center gap-2">
-        {!status?.exists && (
-          <button type="button" className={BTN_SECONDARY} onClick={onNext} disabled={status === null || uploading}>
-            I'll add it later
-          </button>
-        )}
-        <button type="button" className={BTN_PRIMARY} onClick={onNext} disabled={!status?.exists}>
-          Continue <ChevronRight size={14} aria-hidden="true" />
+      {showDetails ? (
+        <DetailsForm details={details} setDetails={setDetails} />
+      ) : (
+        <button type="button" className={`${BTN_SECONDARY} self-start`} onClick={() => setShowDetails(true)}>
+          <PencilLine size={14} aria-hidden="true" /> Fill in my details by hand
+        </button>
+      )}
+
+      <div className="flex justify-between items-center gap-2">
+        <button type="button" className={BTN_SECONDARY} onClick={onBack}>Back</button>
+        <button type="button" className={BTN_PRIMARY} onClick={saveAndContinue}
+          disabled={status === null || uploading || saving || autofill === 'running' || !detailsValid}>
+          {saving && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
+          {status?.exists || Object.values(details).some(Boolean) ? 'Save and continue' : 'Skip for now'} <ChevronRight size={14} aria-hidden="true" />
         </button>
       </div>
       {!status?.exists && status !== null && (
@@ -169,7 +284,97 @@ function StepResume({ onNext, onAutofill, onLeave }) {
   )
 }
 
-// ─── Step 2: Targets ─────────────────────────────────────────────────────────
+// ─── Step 3: Job sites (LinkedIn, Naukri) ───────────────────────────────────
+
+const SITE_HINT = {
+  linkedin: 'Finds jobs and posts, and messages recruiters.',
+  naukri: 'Finds jobs and applies with your Naukri profile.',
+}
+
+function StepSites({ onNext, onBack }) {
+  const { toast } = useToast()
+  const [sites, setSites] = useState(null)
+  const [blocked, setBlocked] = useState(false)
+  const [opening, setOpening] = useState(null)
+  const [waiting, setWaiting] = useState(false)
+
+  const refresh = useCallback(() => api.getJobSites()
+    .then((r) => setSites(r.sites))
+    .catch((e) => { if (e.status === 403) setBlocked(true); setSites({}) }), [])
+
+  useEffect(() => { refresh() }, [refresh])
+  // While a login window is open, re-check every few seconds so the tick appears by itself.
+  useEffect(() => {
+    if (!waiting) return
+    const t = setInterval(refresh, 4000)
+    return () => clearInterval(t)
+  }, [waiting, refresh])
+  useEffect(() => {
+    if (waiting && sites && Object.values(sites).every((x) => x.logged_in)) setWaiting(false)
+  }, [waiting, sites])
+
+  async function login(site) {
+    setOpening(site)
+    try {
+      await api.openJobSiteLogin(site)
+      setWaiting(true)
+      toast({ title: `Log in to ${sites?.[site]?.label || site} in the window that opened`, description: 'This page updates when you\'re in.', type: 'success' })
+    } catch (e) {
+      toast({ title: 'Could not open the login page', description: e.message, type: 'error' })
+    } finally { setOpening(null) }
+  }
+
+  const entries = Object.entries(sites || {})
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h2 className="text-xl font-semibold text-text-primary">Log in to job sites</h2>
+        <p className="text-sm text-text-secondary mt-1">
+          coolkit searches and applies through its own browser window. Log in there once; it stays logged in.
+          Your password goes only to the site, never to coolkit.
+        </p>
+      </div>
+      {blocked ? (
+        <p role="status" className="text-sm text-warning">Job-site logins are only available to this computer's owner account.</p>
+      ) : sites === null ? (
+        <Loader2 size={20} className="animate-spin text-text-secondary" aria-label="Checking logins" />
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {entries.map(([key, s]) => (
+            <li key={key} className="p-4 rounded-xl bg-surface-2 border border-border flex items-center gap-3">
+              {s.logged_in
+                ? <CheckCircle2 size={18} aria-hidden="true" className="text-success shrink-0" />
+                : <Globe size={18} aria-hidden="true" className="text-text-secondary shrink-0" />}
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-text-primary">{s.label}{s.logged_in && <span className="ml-2 text-xs font-normal text-success">Logged in</span>}</p>
+                <p className="text-xs text-text-tertiary">{SITE_HINT[key]}</p>
+              </div>
+              {!s.logged_in && (
+                <button type="button" className={BTN_SECONDARY} onClick={() => login(key)} disabled={opening !== null}>
+                  {opening === key ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <ExternalLink size={14} aria-hidden="true" />}
+                  {opening === key ? 'Opening…' : 'Log in'}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {waiting && (
+        <p role="status" className="text-xs text-text-secondary flex items-center gap-2">
+          <Loader2 size={12} className="animate-spin" aria-hidden="true" /> Waiting for you to finish logging in…
+        </p>
+      )}
+      <div className="flex justify-between">
+        <button type="button" className={BTN_SECONDARY} onClick={onBack}>Back</button>
+        <button type="button" className={BTN_PRIMARY} onClick={onNext}>
+          {entries.length && entries.every(([, s]) => s.logged_in) ? 'Continue' : 'Skip for now'} <ChevronRight size={14} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ─── Step 4: Targets ─────────────────────────────────────────────────────────
 
 function StepTargets({ profile, setProfile, apiMissing, onNext, onBack }) {
   const { toast } = useToast()
@@ -222,7 +427,7 @@ function StepTargets({ profile, setProfile, apiMissing, onNext, onBack }) {
   )
 }
 
-// ─── Step 3: Connect mailbox (optional) ──────────────────────────────────────
+// ─── Step 5: Connect mailbox (optional) ──────────────────────────────────────
 
 function StepConnect({ onNext, onSkip, onBack, onOpenSettings }) {
   const [configured, setConfigured] = useState(null)
@@ -253,7 +458,7 @@ function StepConnect({ onNext, onSkip, onBack, onOpenSettings }) {
   )
 }
 
-// ─── Step 4: First jobs ──────────────────────────────────────────────────────
+// ─── Step 6: First jobs ──────────────────────────────────────────────────────
 
 function StepFirstJobs({ profile, onFinish, onBack }) {
   const roles = profile.target_roles || []
@@ -291,7 +496,7 @@ export default function Onboarding({ initialProfile, apiMissing, onClose }) {
   const [profile, setProfile] = useState(() => normalizeCareerProfile(initialProfile || EMPTY_CAREER_PROFILE))
   const dialogRef = useRef(null)
 
-  const next = () => setStep((s) => Math.min(s + 1, 3))
+  const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1))
   const back = () => setStep((s) => Math.max(s - 1, 0))
 
   useEffect(() => {
@@ -341,10 +546,12 @@ export default function Onboarding({ initialProfile, apiMissing, onClose }) {
           </button>
         </div>
         <Progress current={step} />
-        {step === 0 && <StepResume onNext={next} onAutofill={applyAutofill} onLeave={onClose} />}
-        {step === 1 && <StepTargets profile={profile} setProfile={setProfile} apiMissing={apiMissing} onNext={next} onBack={back} />}
-        {step === 2 && <StepConnect onNext={next} onSkip={() => setStep(3)} onBack={back} onOpenSettings={() => { onClose(); navigate('/settings?section=email') }} />}
-        {step === 3 && <StepFirstJobs profile={profile} onBack={back} onFinish={finish} />}
+        {step === 0 && <StepAI onNext={next} />}
+        {step === 1 && <StepResume onNext={next} onBack={back} onAutofill={applyAutofill} onLeave={onClose} />}
+        {step === 2 && <StepSites onNext={next} onBack={back} />}
+        {step === 3 && <StepTargets profile={profile} setProfile={setProfile} apiMissing={apiMissing} onNext={next} onBack={back} />}
+        {step === 4 && <StepConnect onNext={next} onSkip={() => setStep(5)} onBack={back} onOpenSettings={() => { onClose(); navigate('/settings?section=email') }} />}
+        {step === 5 && <StepFirstJobs profile={profile} onBack={back} onFinish={finish} />}
       </div>
     </div>
   )

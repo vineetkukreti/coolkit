@@ -2,6 +2,29 @@
 
 Full-stack job hunting automation -- scrapes 140+ sources, LLM-powered extraction, smart scoring, auto-apply, and cold email outreach with a React dashboard.
 
+## Install
+
+One command installs everything (Python via `uv`, Node if needed, Playwright Chromium, the built web app) and opens the setup page in your browser.
+
+**macOS / Linux**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/vineetkukreti/coolkit/main/install.sh | bash
+```
+
+**Windows (PowerShell)**
+
+```powershell
+irm https://raw.githubusercontent.com/vineetkukreti/coolkit/main/install.ps1 | iex
+```
+
+When it finishes, http://localhost:8100/register opens. Create your account, and the setup wizard will connect your AI (Claude Code or Codex if installed), read your resume to fill in your details, and log you in to LinkedIn and Naukri. Every step can be skipped and done later in Settings. The first account on a new install is the owner.
+
+- **Start again later:** run `coolkit` (macOS/Linux) or use the coolkit Desktop/Start-menu shortcut (Windows).
+- **Update:** run the same install command again. Your `data/` folder and `config/.env` are kept.
+- **AI engine:** coolkit uses Claude Code (`claude`), `codex`, `agy` or Ollama if they are installed, or an API key you add in Settings. The installer only checks for these; it does not install them. To add Claude Code: `npm install -g @anthropic-ai/claude-code`, then run `claude` once to log in.
+- **Options:** `COOLKIT_DIR` (install folder, default `~/coolkit`), `BACKEND_PORT` (default `8100`), `COOLKIT_NO_OPEN=1`, `COOLKIT_NO_START=1`.
+
 ## What Is coolkit?
 
 - **Multi-source scraping** across 141 job boards, ATS platforms, and LinkedIn -- four engine types (API, HTML, Browser, LinkedIn) cover everything from RemoteOK to Greenhouse to regional boards in India, Japan, Europe, UAE, Singapore, and the US.

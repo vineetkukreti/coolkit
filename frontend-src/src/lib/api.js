@@ -78,6 +78,9 @@ export const api = {
 
   // Browser control
   startBrowser: () => request('/browser/start', { method: 'POST' }),
+  // Job-site logins for the setup wizard (LinkedIn, Naukri). Owner-only.
+  getJobSites: () => request('/browser/sites'),
+  openJobSiteLogin: (site) => request(`/browser/sites/${site}/login`, { method: 'POST' }),
   stopBrowser: () => request('/browser/stop', { method: 'POST' }),
   openLogin: () => request('/browser/login', { method: 'POST' }),
   checkLogin: () => request('/browser/check-login', { method: 'POST' }),
